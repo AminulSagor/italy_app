@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
@@ -65,6 +67,8 @@ class NativeAdsService extends GetxService {
       MobileAdsConfiguration.androidNativeTestId;
   static const String iosTestAdUnitId = MobileAdsConfiguration.iosNativeTestId;
   static const int _maximumRetainedSlots = 20;
+  static const int _maximumConcurrentLoads = 1;
+  static const Duration _minimumLoadInterval = Duration(minutes: 1);
 
   final RewardedAdsService _rewardedAdsService;
   final Map<String, NativeAd> _loaded = <String, NativeAd>{};
@@ -73,6 +77,7 @@ class NativeAdsService extends GetxService {
   final Map<String, NativeAdPlacement> _placements =
       <String, NativeAdPlacement>{};
   final Map<String, int> _generations = <String, int>{};
+  DateTime? _lastLoadStartedAt;
   Worker? _eligibilityWorker;
 
   Rxn<RewardedAdsConfiguration> get configuration =>
@@ -145,6 +150,17 @@ class NativeAdsService extends GetxService {
     if (_loaded.length + _inFlight.length >= _maximumRetainedSlots) {
       return Future<NativeAd?>.value(null);
     }
+    // Mediation partners can reject bursts as "re-loaded too frequently".
+    // Serialize native loads and let each slot's backoff handle contention.
+    if (_inFlight.length >= _maximumConcurrentLoads) {
+      return Future<NativeAd?>.value(null);
+    }
+    final DateTime now = DateTime.now();
+    final DateTime? lastLoadStartedAt = _lastLoadStartedAt;
+    if (lastLoadStartedAt != null &&
+        now.difference(lastLoadStartedAt) < _minimumLoadInterval) {
+      return Future<NativeAd?>.value(null);
+    }
 
     final int generation = (_generations[slotId] ?? 0) + 1;
     _generations[slotId] = generation;
@@ -174,6 +190,10 @@ class NativeAdsService extends GetxService {
         onAdFailedToLoad: (Ad failedAd, LoadAdError error) {
           _inFlight.remove(slotId);
           failedAd.dispose();
+          debugPrint(
+            'Native ad failed to load: code=${error.code} '
+            'domain=${error.domain} message=${error.message}',
+          );
           if (!completer.isCompleted) completer.complete(null);
         },
       ),
@@ -186,6 +206,7 @@ class NativeAdsService extends GetxService {
       },
     );
     _inFlight[slotId] = future;
+    _lastLoadStartedAt = now;
     ad.load();
     return future;
   }

@@ -16,6 +16,7 @@ class BannerAdsService extends GetxService {
   static const String androidTestAdUnitId =
       MobileAdsConfiguration.androidBannerTestId;
   static const String iosTestAdUnitId = MobileAdsConfiguration.iosBannerTestId;
+  static const int maxInlineBannerHeight = 150;
 
   final RewardedAdsService _rewardedAdsService;
 
@@ -46,7 +47,12 @@ class BannerAdsService extends GetxService {
 
   Future<AdSize?> adaptiveSize(int availableWidth) {
     if (availableWidth <= 0) return Future<AdSize?>.value(null);
-    return AdSize.getLargeAnchoredAdaptiveBannerAdSize(availableWidth);
+    return Future<AdSize?>.value(
+      AdSize.getInlineAdaptiveBannerAdSize(
+        availableWidth,
+        maxInlineBannerHeight,
+      ),
+    );
   }
 
   Future<BannerAd?> load({required AdSize size}) {

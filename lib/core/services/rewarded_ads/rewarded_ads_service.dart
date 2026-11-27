@@ -42,6 +42,7 @@ class RewardedAdsService extends GetxService {
   final Rx<RewardedGateFailure> lastGateFailure = RewardedGateFailure.none.obs;
   final Set<String> _locallyEarnedSessions = <String>{};
   static const Duration _rewardedAdCacheLifetime = Duration(minutes: 55);
+  static const Duration _rewardCallbackGracePeriod = Duration(seconds: 2);
   RewardedAd? _cachedRewardedAd;
   DateTime? _cachedRewardedAdLoadedAt;
   Future<void>? _rewardedAdPreloadFuture;
@@ -108,6 +109,7 @@ class RewardedAdsService extends GetxService {
   Future<bool> gate(
     RewardedPlacement placement, {
     String? contextId,
+    FreeVideoGateStage? gateStage,
     required String rewardDescription,
   }) async {
     if (_gateInFlight) return false;
@@ -116,6 +118,7 @@ class RewardedAdsService extends GetxService {
       return await _gateInternal(
         placement,
         contextId: contextId,
+        gateStage: gateStage,
         rewardDescription: rewardDescription,
       );
     } finally {
@@ -126,6 +129,7 @@ class RewardedAdsService extends GetxService {
   Future<bool> _gateInternal(
     RewardedPlacement placement, {
     String? contextId,
+    FreeVideoGateStage? gateStage,
     required String rewardDescription,
   }) async {
     lastGateFailure.value = RewardedGateFailure.none;
@@ -148,6 +152,7 @@ class RewardedAdsService extends GetxService {
         data: <String, dynamic>{
           'placement': placement.apiValue,
           'contextId': ?contextId,
+          'gateStage': ?gateStage?.apiValue,
         },
       );
     } on DioException catch (error) {
@@ -157,17 +162,20 @@ class RewardedAdsService extends GetxService {
       lastGateFailure.value = RewardedGateFailure.verificationFailed;
       return false;
     }
-    final data = response.data ?? const <String, dynamic>{};
-    if (data['required'] != true) return true;
-    final sessionId = data['sessionId']?.toString();
+    final RewardedSessionStart session = RewardedSessionStart.fromJson(
+      response.data ?? const <String, dynamic>{},
+    );
+    if (session.entitlementGranted || session.granted || !session.required) {
+      return true;
+    }
+    final sessionId = session.sessionId;
     if (sessionId == null || sessionId.isEmpty) return false;
-    if (data['verificationPending'] == true ||
-        (data['resumed'] == true &&
-            _locallyEarnedSessions.contains(sessionId))) {
+    if (session.verificationPending ||
+        (session.resumed && _locallyEarnedSessions.contains(sessionId))) {
       final result = await _pollSessionWithProgress(sessionId);
       return _acceptVerificationResult(result, sessionId);
     }
-    final String? ssvUserId = data['ssvUserId']?.toString();
+    final String? ssvUserId = session.ssvUserId;
     if (ssvUserId == null || ssvUserId.isEmpty) {
       lastGateFailure.value = RewardedGateFailure.verificationFailed;
       await _cancelSession(sessionId);
@@ -226,50 +234,94 @@ class RewardedAdsService extends GetxService {
       );
       final completer = Completer<bool>();
       bool earned = false;
+      bool settlementStarted = false;
+      bool sessionCanceled = false;
+      bool adDisposed = false;
       Future<void>? earnedNotification;
+
+      Future<void> cancelSessionOnce() async {
+        if (sessionCanceled) return;
+        sessionCanceled = true;
+        await _cancelSession(sessionId);
+      }
+
+      void disposeAdOnce(RewardedAd ad) {
+        if (adDisposed) return;
+        adDisposed = true;
+        ad.dispose();
+        unawaited(_preloadRewardedAd());
+      }
+
+      Future<void> settleAfterDismissal(RewardedAd ad) async {
+        if (settlementStarted) return;
+        settlementStarted = true;
+        try {
+          // Some mediated SDKs deliver the earned callback after dismissal.
+          // Keep the ad alive briefly, then let release builds reconcile the
+          // authoritative SSV status before treating dismissal as a cancel.
+          await _delay(_rewardCallbackGracePeriod);
+
+          RewardedVerificationResult result;
+          if (earned) {
+            await earnedNotification;
+            result = await _confirmRewardWithProgress(sessionId);
+          } else if (_releaseMode) {
+            result = await _pollSessionWithProgress(sessionId);
+          } else {
+            lastGateFailure.value = RewardedGateFailure.canceled;
+            await cancelSessionOnce();
+            if (!completer.isCompleted) completer.complete(false);
+            return;
+          }
+
+          // Cover the boundary where the earned callback arrives near the end
+          // of the first SSV polling window without extending it indefinitely.
+          if (result == RewardedVerificationResult.pending && earned) {
+            await earnedNotification;
+            result = await _pollSession(sessionId, attempts: 3);
+          }
+
+          if (result == RewardedVerificationResult.pending && !earned) {
+            lastGateFailure.value = RewardedGateFailure.canceled;
+            await cancelSessionOnce();
+            if (!completer.isCompleted) completer.complete(false);
+            return;
+          }
+
+          if (!completer.isCompleted) {
+            completer.complete(_acceptVerificationResult(result, sessionId));
+          }
+        } catch (error) {
+          debugPrint('Rewarded dismissal handling failed: $error');
+          lastGateFailure.value = RewardedGateFailure.verificationFailed;
+          if (!completer.isCompleted) completer.complete(false);
+        } finally {
+          disposeAdOnce(ad);
+        }
+      }
+
       ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
         onAdShowedFullScreenContent: (_) {
           unawaited(_notifyLifecycle(sessionId, 'shown'));
         },
         onAdDismissedFullScreenContent: (ad) {
-          ad.dispose();
-          unawaited(_preloadRewardedAd());
-          unawaited(() async {
-            try {
-              if (!earned) {
-                lastGateFailure.value = RewardedGateFailure.canceled;
-                await _cancelSession(sessionId);
-                if (!completer.isCompleted) completer.complete(false);
-                return;
-              }
-              await earnedNotification;
-              final RewardedVerificationResult result =
-                  await _confirmRewardWithProgress(sessionId);
-              if (!completer.isCompleted) {
-                completer.complete(
-                  _acceptVerificationResult(result, sessionId),
-                );
-              }
-            } catch (error) {
-              debugPrint('Rewarded dismissal handling failed: $error');
-              lastGateFailure.value = RewardedGateFailure.verificationFailed;
-              if (!completer.isCompleted) completer.complete(false);
-            }
-          }());
+          unawaited(settleAfterDismissal(ad));
         },
         onAdFailedToShowFullScreenContent: (ad, _) {
-          ad.dispose();
-          unawaited(_preloadRewardedAd());
+          if (settlementStarted) return;
+          settlementStarted = true;
+          disposeAdOnce(ad);
           lastGateFailure.value = RewardedGateFailure.adUnavailable;
           _showAdUnavailableMessage();
           unawaited(() async {
-            await _cancelSession(sessionId);
+            await cancelSessionOnce();
             if (!completer.isCompleted) completer.complete(false);
           }());
         },
       );
       ad.show(
         onUserEarnedReward: (_, _) {
+          if (earned) return;
           earned = true;
           _locallyEarnedSessions.add(sessionId);
           earnedNotification = _notifyLifecycle(sessionId, 'earned');

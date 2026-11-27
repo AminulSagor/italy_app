@@ -1,4 +1,5 @@
 import '../features/courses/models/course_models.dart';
+import '../features/courses/sub_features/quiz/controllers/quiz_controller.dart';
 import '../features/courses/sub_features/quiz/models/quiz_models.dart';
 
 class CourseDetailRouteArguments {
@@ -27,6 +28,15 @@ class ControllerTagRouteArguments {
   final String controllerTag;
 
   const ControllerTagRouteArguments({required this.controllerTag});
+}
+
+class QuizControllerRouteArguments extends ControllerTagRouteArguments {
+  final QuizController controller;
+
+  const QuizControllerRouteArguments({
+    required super.controllerTag,
+    required this.controller,
+  });
 }
 
 class VocabularyRouteArguments extends ControllerTagRouteArguments {

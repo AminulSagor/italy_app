@@ -4,18 +4,21 @@ import 'package:italir_pothe/core/models/rewarded_ads_models.dart';
 import 'package:italir_pothe/core/services/rewarded_ads/rewarded_ads_service.dart';
 
 void main() {
-  Map<String, dynamic> configuration() => <String, dynamic>{
-    'adsEnabled': true,
-    'isAdFree': false,
-    'dailyChallenge': <String, dynamic>{'remaining': 3, 'xp': 10},
-    'calls': <String, dynamic>{
-      'limitEnabled': false,
-      'freeRemaining': 1,
-      'credits': 0,
-      'creditsPerAd': 3,
-    },
-    'cvCreditsPerAd': 1,
-  };
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  Map<String, dynamic> configuration({bool adsEnabled = true}) =>
+      <String, dynamic>{
+        'adsEnabled': adsEnabled,
+        'isAdFree': false,
+        'dailyChallenge': <String, dynamic>{'remaining': 3, 'xp': 10},
+        'calls': <String, dynamic>{
+          'limitEnabled': false,
+          'freeRemaining': 1,
+          'credits': 0,
+          'creditsPerAd': 3,
+        },
+        'cvCreditsPerAd': 1,
+      };
 
   Dio mockDio(
     Future<Response<dynamic>> Function(RequestOptions options) responder,
@@ -149,6 +152,158 @@ void main() {
       RewardedVerificationResult.pending,
     );
   });
+
+  test(
+    'a new service instance rediscovers a durable video entitlement',
+    () async {
+      int sessionRequests = 0;
+      final List<Map<String, dynamic>> requestBodies = <Map<String, dynamic>>[];
+      final Dio dio = mockDio((RequestOptions options) async {
+        if (options.path == '/rewarded-ads/config') {
+          return Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: configuration(),
+          );
+        }
+        if (options.path == '/rewarded-ads/sessions') {
+          sessionRequests += 1;
+          requestBodies.add(Map<String, dynamic>.from(options.data as Map));
+          return Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 201,
+            data: <String, dynamic>{
+              'required': false,
+              'reason': 'entitlement',
+              'granted': true,
+              'entitlementGranted': true,
+              'sessionId': 'session-1',
+              'contextId': 'chapter-1',
+              'gateStage': 'initial',
+            },
+          );
+        }
+        throw StateError('Unexpected request: ${options.path}');
+      });
+
+      for (int launch = 0; launch < 2; launch += 1) {
+        final RewardedAdsService service = RewardedAdsService(
+          dio: dio,
+          releaseModeOverride: true,
+        );
+        expect(
+          await service.gate(
+            RewardedPlacement.freeVideo,
+            contextId: 'chapter-1',
+            gateStage: FreeVideoGateStage.initial,
+            rewardDescription: 'video access',
+          ),
+          isTrue,
+        );
+      }
+
+      expect(sessionRequests, 2);
+      expect(
+        requestBodies,
+        everyElement(
+          containsPair('gateStage', FreeVideoGateStage.initial.apiValue),
+        ),
+      );
+      expect(
+        requestBodies,
+        everyElement(containsPair('contextId', 'chapter-1')),
+      );
+    },
+  );
+
+  test(
+    'a restarted app resumes a pending session and accepts late SSV',
+    () async {
+      int polls = 0;
+      final Dio dio = mockDio((RequestOptions options) async {
+        if (options.path == '/rewarded-ads/config') {
+          return Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: configuration(),
+          );
+        }
+        if (options.path == '/rewarded-ads/sessions') {
+          return Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 201,
+            data: <String, dynamic>{
+              'required': true,
+              'sessionId': 'session-late',
+              'ssvUserId': 'user-id',
+              'resumed': true,
+              'verificationPending': true,
+              'contextId': 'chapter-1',
+              'gateStage': 'progress_60',
+            },
+          );
+        }
+        if (options.path == '/rewarded-ads/sessions/session-late') {
+          polls += 1;
+          return Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: <String, dynamic>{
+              'status': polls >= 2 ? 'granted' : 'pending',
+              'granted': polls >= 2,
+            },
+          );
+        }
+        throw StateError('Unexpected request: ${options.path}');
+      });
+      final RewardedAdsService restartedService = RewardedAdsService(
+        dio: dio,
+        releaseModeOverride: true,
+        delay: (_) async {},
+      );
+
+      expect(
+        await restartedService.gate(
+          RewardedPlacement.freeVideo,
+          contextId: 'chapter-1',
+          gateStage: FreeVideoGateStage.progress60,
+          rewardDescription: 'remaining video access',
+        ),
+        isTrue,
+      );
+      expect(polls, 2);
+    },
+  );
+
+  test(
+    'disabled ads bypass staged video gates without creating sessions',
+    () async {
+      int sessionRequests = 0;
+      final Dio dio = mockDio((RequestOptions options) async {
+        if (options.path == '/rewarded-ads/config') {
+          return Response<Map<String, dynamic>>(
+            requestOptions: options,
+            statusCode: 200,
+            data: configuration(adsEnabled: false),
+          );
+        }
+        sessionRequests += 1;
+        throw StateError('Unexpected request: ${options.path}');
+      });
+      final RewardedAdsService service = RewardedAdsService(dio: dio);
+
+      expect(
+        await service.gate(
+          RewardedPlacement.freeVideo,
+          contextId: 'chapter-1',
+          gateStage: FreeVideoGateStage.initial,
+          rewardDescription: 'video access',
+        ),
+        isTrue,
+      );
+      expect(sessionRequests, 0);
+    },
+  );
 
   test(
     'enabled app policy preserves an enabled backend advertising response',

@@ -1531,7 +1531,7 @@ appTranslations = <String, Map<String, String>>{
     'ad_free_managed_elsewhere':
         'Your Ad-Free plan was bought in the other app store. Change or cancel it there.',
     'ad_free_upgrade_notice':
-        'This upgrades your Monthly plan to Yearly right away. The unused Monthly time is credited by the store, so you are not charged twice.',
+        'This upgrades your Monthly plan to Yearly right away. You pay the Yearly price today, and your unused Monthly days are added on top of the new year.',
     'ad_free_downgrade_notice':
         'Your Yearly plan stays active until @date. To move to Monthly, turn off renewal in your store subscriptions, then choose Monthly after it ends.',
     'ad_free_manage_subscription': 'Manage subscription',
@@ -3725,7 +3725,7 @@ appTranslations = <String, Map<String, String>>{
     'ad_free_managed_elsewhere':
         'আপনার অ্যাড-ফ্রি প্ল্যানটি অন্য অ্যাপ স্টোর থেকে কেনা। সেখান থেকে পরিবর্তন বা বাতিল করুন।',
     'ad_free_upgrade_notice':
-        'এটি আপনার মাসিক প্ল্যানকে এখনই বার্ষিকে আপগ্রেড করবে। মাসিক প্ল্যানের অব্যবহৃত সময় স্টোর সমন্বয় করবে, তাই দুইবার চার্জ হবে না।',
+        'এটি আপনার মাসিক প্ল্যানকে এখনই বার্ষিকে আপগ্রেড করবে। আজ বার্ষিক মূল্য দিতে হবে, আর মাসিক প্ল্যানের অব্যবহৃত দিনগুলো নতুন বছরের সাথে যোগ হবে।',
     'ad_free_downgrade_notice':
         'আপনার বার্ষিক প্ল্যান @date পর্যন্ত চালু থাকবে। মাসিকে যেতে স্টোরের সাবস্ক্রিপশন থেকে রিনিউ বন্ধ করুন, মেয়াদ শেষ হলে মাসিক প্ল্যান নিন।',
     'ad_free_manage_subscription': 'সাবস্ক্রিপশন পরিচালনা করুন',
@@ -6961,7 +6961,7 @@ appTranslations = <String, Map<String, String>>{
     'ad_free_managed_elsewhere':
         'Il tuo piano senza pubblicità è stato acquistato nell’altro store. Modificalo o annullalo lì.',
     'ad_free_upgrade_notice':
-        'Passa subito dal piano mensile a quello annuale. Il tempo mensile non usato viene accreditato dallo store, quindi non paghi due volte.',
+        'Passa subito dal piano mensile a quello annuale. Paghi oggi il prezzo annuale e i giorni mensili non usati vengono aggiunti al nuovo anno.',
     'ad_free_downgrade_notice':
         'Il tuo piano annuale resta attivo fino al @date. Per passare al mensile, disattiva il rinnovo negli abbonamenti dello store e scegli il mensile alla scadenza.',
     'ad_free_manage_subscription': 'Gestisci abbonamento',

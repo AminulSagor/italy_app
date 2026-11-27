@@ -516,7 +516,10 @@ class AppPages {
         final String controllerTag = args is QuizRouteArguments
             ? args.controllerTag
             : (args as ControllerTagRouteArguments).controllerTag;
-        return QuizView(controllerTag: controllerTag);
+        return QuizView(
+          controllerTag: controllerTag,
+          controller: Get.find<QuizController>(tag: controllerTag),
+        );
       },
       binding: BindingsBuilder(() {
         final Object routeArgs = Get.arguments as Object;
@@ -555,17 +558,23 @@ class AppPages {
     GetPage(
       name: AppRoutes.quizCompletion,
       page: () {
-        final ControllerTagRouteArguments args =
-            _arguments<ControllerTagRouteArguments>();
-        return QuizCompletionView(controllerTag: args.controllerTag);
+        final QuizControllerRouteArguments args =
+            _arguments<QuizControllerRouteArguments>();
+        return QuizCompletionView(
+          controllerTag: args.controllerTag,
+          controller: args.controller,
+        );
       },
     ),
     GetPage(
       name: AppRoutes.quizReviewAnswers,
       page: () {
-        final ControllerTagRouteArguments args =
-            _arguments<ControllerTagRouteArguments>();
-        return QuizReviewAnswersView(controllerTag: args.controllerTag);
+        final QuizControllerRouteArguments args =
+            _arguments<QuizControllerRouteArguments>();
+        return QuizReviewAnswersView(
+          controllerTag: args.controllerTag,
+          controller: args.controller,
+        );
       },
     ),
     GetPage(

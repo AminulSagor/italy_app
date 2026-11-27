@@ -3,6 +3,8 @@ import 'package:screen_protector/screen_protector.dart';
 
 class ScreenProtectionService extends GetxService {
   bool _isProtected = false;
+  bool _appliedProtection = false;
+  Future<void> _protectionTransition = Future<void>.value();
 
   Future<void> updateForRoute(String? routeName) async {
     final String route = routeName?.trim() ?? '';
@@ -21,36 +23,42 @@ class ScreenProtectionService extends GetxService {
     final bool shouldProtect =
         isCourseRoute && !screenshotAllowedCourseRoutes.contains(route);
 
+    await _setProtection(shouldProtect);
+  }
 
-    if (_isProtected == shouldProtect) return;
+  Future<void> enable() => _setProtection(true);
 
+  Future<void> disable() => _setProtection(false);
+
+  Future<void> _setProtection(bool shouldProtect) {
     _isProtected = shouldProtect;
-
-    if (shouldProtect) {
-      await ScreenProtector.preventScreenshotOn();
-    } else {
-      await ScreenProtector.preventScreenshotOff();
-    }
+    _protectionTransition = _protectionTransition
+        .catchError((Object _) {
+          // A failed platform transition must not prevent later routes from
+          // applying their required screenshot-protection state.
+        })
+        .then((_) => _applyLatestProtectionState());
+    return _protectionTransition;
   }
 
-  Future<void> enable() async {
-    if (_isProtected) return;
-    _isProtected = true;
-    await ScreenProtector.preventScreenshotOn();
-  }
-
-  Future<void> disable() async {
-    if (!_isProtected) {
-      return;
+  Future<void> _applyLatestProtectionState() async {
+    while (_appliedProtection != _isProtected) {
+      final bool shouldProtect = _isProtected;
+      if (shouldProtect) {
+        await ScreenProtector.preventScreenshotOn();
+      } else {
+        await ScreenProtector.preventScreenshotOff();
+      }
+      _appliedProtection = shouldProtect;
     }
-
-    _isProtected = false;
-    await ScreenProtector.preventScreenshotOff();
   }
 
   @override
   void onClose() {
-    ScreenProtector.preventScreenshotOff();
+    _isProtected = false;
+    _protectionTransition = _protectionTransition
+        .catchError((Object _) {})
+        .then((_) => ScreenProtector.preventScreenshotOff());
     super.onClose();
   }
 }

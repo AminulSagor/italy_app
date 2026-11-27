@@ -14,13 +14,15 @@ import '../widgets/quiz_completion_widgets.dart';
 import '../../../../../core/models/rewarded_ads_models.dart';
 import '../../../../../core/services/rewarded_ads/rewarded_ads_service.dart';
 
-class QuizCompletionView extends GetView<QuizController> {
+class QuizCompletionView extends StatelessWidget {
   final String controllerTag;
+  final QuizController controller;
 
-  const QuizCompletionView({super.key, required this.controllerTag});
-
-  @override
-  String? get tag => controllerTag;
+  const QuizCompletionView({
+    super.key,
+    required this.controllerTag,
+    required this.controller,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +200,10 @@ class QuizCompletionView extends GetView<QuizController> {
     if (!allowed) return;
     await Get.toNamed(
       AppRoutes.quizReviewAnswers,
-      arguments: ControllerTagRouteArguments(controllerTag: controllerTag),
+      arguments: QuizControllerRouteArguments(
+        controllerTag: controllerTag,
+        controller: controller,
+      ),
     );
   }
 }

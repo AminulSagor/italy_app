@@ -822,6 +822,10 @@ class GooglePlayPurchaseController extends GetxController
 
       _billingFlowActive = false;
 
+      debugPrint(
+        '[StoreBilling] No purchase result from the store after returning '
+        'to the app (order ${pending?.orderId ?? '-'}).',
+      );
       _completeActive(
         const GooglePlayPurchaseOutcome(
           status: GooglePlayPurchaseOutcomeStatus.cancelled,
@@ -831,6 +835,17 @@ class GooglePlayPurchaseController extends GetxController
     } finally {
       _resumeReconciliationRunning = false;
     }
+  }
+
+  /// Logs the store's own error code to the device log only; it is never
+  /// shown to users.
+  void _logStoreResult(PurchaseDetails purchase) {
+    final IAPError? error = purchase.error;
+    debugPrint(
+      '[StoreBilling] status=${purchase.status} product=${purchase.productID} '
+      'source=${error?.source} code=${error?.code} message=${error?.message} '
+      'details=${error?.details}',
+    );
   }
 
   Future<void> _handlePurchase(PurchaseDetails purchase) async {
@@ -883,6 +898,7 @@ class GooglePlayPurchaseController extends GetxController
 
         await _billingService.clearPendingPurchase();
 
+        _logStoreResult(purchase);
         _completeActive(
           const GooglePlayPurchaseOutcome(
             status: GooglePlayPurchaseOutcomeStatus.cancelled,
@@ -902,8 +918,8 @@ class GooglePlayPurchaseController extends GetxController
 
         await _billingService.clearPendingPurchase();
 
-        final String message =
-            purchase.error?.message ?? 'The store purchase failed.';
+        _logStoreResult(purchase);
+        const String message = 'The store purchase failed. Please try again.';
 
         errorMessage.value = message;
 

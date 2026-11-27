@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:italir_pothe/core/utils/app_logger.dart';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
@@ -90,6 +91,7 @@ class GooglePlayBillingService extends GetxService {
     _purchaseSubscription ??= _inAppPurchase.purchaseStream.listen(
       _onPurchaseUpdates,
       onError: (Object error, StackTrace stackTrace) {
+        debugPrint('[StoreBilling] purchaseStream error: $error');
         lastError.value = '$_storeName purchase updates failed.';
         AppLogger.log(
           lastError.value,
@@ -380,8 +382,11 @@ class GooglePlayBillingService extends GetxService {
           }
           changeSubscriptionParam = ChangeSubscriptionParam(
             oldPurchaseDetails: oldPurchase,
-            // Immediate switch; unused time of the old plan is credited.
-            replacementMode: ReplacementMode.withTimeProration,
+            // Monthly -> yearly upgrade. Play rejects withTimeProration for
+            // this change ("Requested replacement mode is not supported").
+            // chargeFullPrice: switches now, charges the yearly price, and
+            // adds the unused monthly time on top of the new year.
+            replacementMode: ReplacementMode.chargeFullPrice,
           );
         }
         purchaseParam = GooglePlayPurchaseParam(
@@ -448,6 +453,11 @@ class GooglePlayBillingService extends GetxService {
           purchaseParam: purchaseParam,
         );
       }
+      debugPrint(
+        '[StoreBilling] launch result launched=$launched '
+        'product=${pendingPurchase.productId} basePlan=${pendingPurchase.basePlanId} '
+        'replaces=${pendingPurchase.replacesProductId}',
+      );
       if (!launched) await clearPendingPurchase();
       return launched;
     } catch (error, stackTrace) {
@@ -874,6 +884,19 @@ class GooglePlayBillingService extends GetxService {
   }
 
   void _onPurchaseUpdates(List<PurchaseDetails> purchases) {
+    // Diagnostic: log every raw store event (including errors that arrive
+    // after the checkout already gave up), so failures are visible in logcat.
+    debugPrint(
+      '[StoreBilling] purchaseStream update count=${purchases.length}',
+    );
+    for (final PurchaseDetails purchase in purchases) {
+      debugPrint(
+        '[StoreBilling] update status=${purchase.status} '
+        'product=${purchase.productID} '
+        'code=${purchase.error?.code} message=${purchase.error?.message} '
+        'details=${purchase.error?.details}',
+      );
+    }
     for (final PurchaseDetails purchase in purchases) {
       _latestPurchases[purchase.productID] = purchase;
       if (!_purchaseController.isClosed) _purchaseController.add(purchase);

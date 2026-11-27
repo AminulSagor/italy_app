@@ -14,8 +14,9 @@ class RewardedAdProgressOverlay {
     required String title,
     required String message,
   }) {
-    if (context == null) return null;
-    final OverlayState overlay = Overlay.of(context, rootOverlay: true);
+    if (context == null || !context.mounted) return null;
+    final OverlayState? overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null || !overlay.mounted) return null;
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => _RewardedAdProgressView(title: title, message: message),
@@ -27,7 +28,9 @@ class RewardedAdProgressOverlay {
   void dismiss() {
     if (_isDismissed) return;
     _isDismissed = true;
-    _entry.remove();
+    if (_entry.mounted) {
+      _entry.remove();
+    }
     _entry.dispose();
   }
 }
