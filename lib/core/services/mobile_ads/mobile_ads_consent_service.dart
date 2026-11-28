@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
@@ -8,6 +10,9 @@ import '../../config/mobile_advertising_policy.dart';
 import '../../config/mobile_ads_configuration.dart';
 
 class MobileAdsConsentService extends GetxService {
+  static const MethodChannel _iosPrivacyChannel = MethodChannel(
+    'com.italirpothe/advertising_privacy',
+  );
   static const Duration _platformCallTimeout = Duration(seconds: 10);
   static const Duration _sdkInitializationTimeout = Duration(seconds: 15);
   final RxBool canRequestAds = false.obs;
@@ -31,6 +36,7 @@ class MobileAdsConsentService extends GetxService {
       debugPrintStack(stackTrace: stackTrace);
     }
     await _refreshConsentState();
+    await _requestIosTrackingAuthorizationIfEligible();
     await _initializeSdkIfAllowed();
     return this;
   }
@@ -59,6 +65,7 @@ class MobileAdsConsentService extends GetxService {
       },
     );
     await _refreshConsentState();
+    await _requestIosTrackingAuthorizationIfEligible();
     await _initializeSdkIfAllowed();
     return canRequestAds.value;
   }
@@ -125,6 +132,20 @@ class MobileAdsConsentService extends GetxService {
       canRequestAds.value = false;
       lastError.value = 'Unable to initialize Google Mobile Ads.';
       debugPrint('${lastError.value}: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
+  Future<void> _requestIosTrackingAuthorizationIfEligible() async {
+    if (!Platform.isIOS || !canRequestAds.value) return;
+    try {
+      await _iosPrivacyChannel
+          .invokeMethod<String>('requestTrackingAuthorization')
+          .timeout(_platformCallTimeout);
+    } catch (error, stackTrace) {
+      // ATT denial or an unavailable native bridge never removes access to the
+      // app or to contextual/rewarded ads. The SDK simply operates without IDFA.
+      debugPrint('Unable to update iOS advertising tracking state: $error');
       debugPrintStack(stackTrace: stackTrace);
     }
   }

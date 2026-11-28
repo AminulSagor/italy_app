@@ -1,9 +1,13 @@
 import AVFAudio
+import AppTrackingTransparency
 import CallKit
 import Flutter
 import PushKit
 import UIKit
 import flutter_callkit_incoming
+#if canImport(FBAudienceNetwork)
+import FBAudienceNetwork
+#endif
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, PKPushRegistryDelegate,
@@ -15,6 +19,7 @@ import flutter_callkit_incoming
   private(set) var flutterEngine: FlutterEngine?
 
   private var aiVoiceAudioPlugin: AiVoiceAudioPlugin?
+  private var advertisingPrivacyChannel: FlutterMethodChannel?
   private var callAudioSessionCoordinator: CallAudioSessionCoordinator?
   private var courseDeviceAttestationPlugin: CourseDeviceAttestationPlugin?
   private var voipRegistry: PKPushRegistry?
@@ -54,6 +59,7 @@ import flutter_callkit_incoming
 
     flutterEngine = engine
     GeneratedPluginRegistrant.register(with: engine)
+    configureAdvertisingPrivacyChannel(messenger: engine.binaryMessenger)
     aiVoiceAudioPlugin = AiVoiceAudioPlugin(
       messenger: engine.binaryMessenger
     )
@@ -66,6 +72,57 @@ import flutter_callkit_incoming
     NSLog("[CallLifecycle] explicit Flutter engine started")
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func configureAdvertisingPrivacyChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.italirpothe/advertising_privacy",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "requestTrackingAuthorization" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self?.requestAdvertisingTrackingAuthorization(result: result)
+    }
+    advertisingPrivacyChannel = channel
+  }
+
+  private func requestAdvertisingTrackingAuthorization(result: @escaping FlutterResult) {
+    guard #available(iOS 14, *) else {
+      result("unavailable")
+      return
+    }
+
+    let finish: (ATTrackingManager.AuthorizationStatus) -> Void = { status in
+#if canImport(FBAudienceNetwork)
+      FBAdSettings.setAdvertiserTrackingEnabled(status == .authorized)
+#endif
+      switch status {
+      case .authorized:
+        result("authorized")
+      case .denied:
+        result("denied")
+      case .restricted:
+        result("restricted")
+      case .notDetermined:
+        result("notDetermined")
+      @unknown default:
+        result("unknown")
+      }
+    }
+
+    let status = ATTrackingManager.trackingAuthorizationStatus
+    guard status == .notDetermined else {
+      finish(status)
+      return
+    }
+    ATTrackingManager.requestTrackingAuthorization { updatedStatus in
+      DispatchQueue.main.async {
+        finish(updatedStatus)
+      }
+    }
   }
 
   func pushRegistry(

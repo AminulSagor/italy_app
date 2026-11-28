@@ -10,7 +10,6 @@ void main() {
         'name': 'Ad-Free Yearly',
         'priceEur': '15.00',
         'billingModel': 'yearly',
-        'couponEnabled': false,
         'storeProduct': <String, dynamic>{
           'id': 'mapping-id',
           'provider': 'google_play',
@@ -25,7 +24,6 @@ void main() {
     expect(package.type, StorePackageType.adFree);
     expect(package.isSubscription, isTrue);
     expect(package.isYearly, isTrue);
-    expect(package.couponEnabled, isFalse);
     expect(package.storeProduct?.productId, 'ad_free');
     expect(package.storeProduct?.basePlanId, 'yearly');
     expect(package.entitlementSummary, '1 year without ads');

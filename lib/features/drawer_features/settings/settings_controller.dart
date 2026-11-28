@@ -694,6 +694,10 @@ class SettingsController extends GetxController {
     }
   }
 
+  void reportInappropriateAd() {
+    Get.toNamed(AppRoutes.contactSupport);
+  }
+
   Future<void> openConnectedAccounts() async {
     final ApiResult<Map<String, dynamic>> result =
         await ApiErrorHandler.call<Map<String, dynamic>>(

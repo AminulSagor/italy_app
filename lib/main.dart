@@ -177,6 +177,7 @@ Future<bool> _startApplication() async {
    */
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(StartupDiagnostics.breadcrumb('first_frame'));
+    unawaited(AppBootstrapController.initializeAdvertising());
     unawaited(_completeCallKitStartup());
   });
 

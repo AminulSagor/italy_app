@@ -109,8 +109,6 @@ class AppBootstrapController extends GetxController {
       );
     }
 
-    unawaited(_initializeAdvertising());
-
     if (!Get.isRegistered<AppUpdateService>()) {
       Get.put<AppUpdateService>(
         AppUpdateService(apiClient: Get.find<ApiClient>()),
@@ -273,7 +271,7 @@ class AppBootstrapController extends GetxController {
     }
   }
 
-  static Future<void> _initializeAdvertising() async {
+  static Future<void> initializeAdvertising() async {
     try {
       await StartupDiagnostics.trace<RewardedAdsService>(
         'mobile_ads',
