@@ -15,8 +15,8 @@ Date: 2026-11-29
 - Restored banner, native, and rewarded placements from `main`, including free-user eligibility, premium/ad-free suppression, paid-course suppression, server-controlled placement settings, frequency rules, reward amounts, and daily limits.
 - Restored the two independent rewarded gates for a free-course video: the initial 0-60% gate and the remaining 40% gate.
 - Preserved backend-authoritative SSV verification, delayed callback polling, restart recovery, durable video entitlements, and duplicate reward prevention.
-- Kept the three-hour video entitlement server-controlled. The existing backend switches are:
-  - `REWARDED_FREE_VIDEO_TIMED_UNLOCK_ENABLED=true`
+- Kept the three-hour video entitlement server-controlled. The verified production backend switches are:
+  - `REWARDED_FREE_VIDEO_TIMED_UNLOCK_ENABLED=false`
   - `REWARDED_FREE_VIDEO_UNLOCK_HOURS=3`
 - Moved consent and advertising initialization to the first post-frame callback after `runApp`. UMP, ATT, and SDK calls are bounded by timeouts and are detached from startup navigation.
 - Added UMP consent refresh on launch, UMP privacy options, ATT permission handling, and Meta advertiser-tracking state synchronization. ATT denial does not deny app functionality or reward eligibility; eligible contextual/rewarded ads can continue without IDFA.
@@ -27,7 +27,7 @@ Date: 2026-11-29
 
 ## Configuration required before release
 
-The production identifiers were verified in AdMob on 2026-11-29. They are stored in the ignored local files `ios/Flutter/AdMobProduction.xcconfig` and `ios/Flutter/AdMobProduction.dart-defines.json`; no production identifier is committed in a tracked configuration file. The checked-in `.example` files document the required shape.
+The production identifiers were verified in AdMob on 2026-11-29. They are stored in the ignored local files `ios/Flutter/AdMobProduction.xcconfig` and `ios/Flutter/AdMobProduction.dart-defines.json`; no production identifier is committed in a tracked configuration file. The checked-in `.example` files document the required shape. The local production xcconfig also supplies Base64 `DART_DEFINES`, so a manual Xcode Release/Profile archive does not depend on a Flutter CLI flag.
 
 Verified iOS AdMob configuration:
 
@@ -40,11 +40,11 @@ The release validator rejects missing identifiers and Google's sample identifier
 
 AdMob dashboard verification:
 
-- The iOS app exists with three active ad units. AdMob currently marks it `Requires review` and limits serving until its App Store listing is linked.
+- The iOS app exists with three active ad units and is linked to App Store ID `6789636668`. AdMob still marks it `Requires review` with limited serving because its first app-ads.txt verification attempt reported a mismatch. The live seller record exactly matches AdMob's required line and the public App Store metadata declares `https://www.italirpothe.com` as the seller URL, so retry after AdMob's crawler refreshes before changing the file.
 - Banner and Native mediation groups are enabled for iOS, target all IDFA states and all countries, and contain AdMob plus active Meta bidding mappings.
 - Rewarded has zero mediation groups and remains AdMob-only.
 - The rewarded SSV callback was verified successfully and saved as `https://italir-pothe-backend-production.up.railway.app/rewarded-ads/ssv`.
-- European regulations has one published message, but it is named `Italir Pothe Android GDPR Consent`; iOS targeting could not be confirmed and must be added or separately published before release.
+- European regulations has one published message named `Italir Pothe Android and iOS GDPR Consent`. It targets both apps, retains the privacy-policy URL on both rows, and includes Google and Meta as selected ad partners.
 - No IDFA explainer message exists in AdMob. The native ATT explanation remains implemented in the app; an AdMob IDFA pre-prompt is optional.
 
 Meta dashboard verification:
@@ -54,18 +54,19 @@ Meta dashboard verification:
 - Those placement IDs match the active AdMob mappings.
 - No Meta rewarded placement exists.
 - Both Meta placements are currently `Idle` until production requests begin.
-- The Meta iOS app is missing its App Store URL; add it only after the listing has a valid public URL.
+- The Meta iOS app is linked to `https://apps.apple.com/us/app/italir-pothe/id6789636668`. Its app-ads.txt ownership check passed and the app is `In review`; Meta states this usually takes less than 72 hours.
+- Meta test mode is enabled only for the three registered test devices. It does not target production users. Disable Meta test mode before the public App Store release after device testing is complete, as required by Google's Meta mediation test guidance.
 
-Railway production currently has only the Android rewarded ID in `ADMOB_REWARDED_ALLOWED_AD_UNIT_IDS`. After explicit approval, replace its value with `ca-app-pub-4284405164744999/3401029196,ca-app-pub-4284405164744999/5093896531`. The existing timed-unlock variables are `REWARDED_FREE_VIDEO_TIMED_UNLOCK_ENABLED=false` and `REWARDED_FREE_VIDEO_UNLOCK_HOURS=3`. This is an environment update only; no backend code change or database migration is required.
+Railway production was updated after explicit approval. `ADMOB_REWARDED_ALLOWED_AD_UNIT_IDS` contains both `ca-app-pub-4284405164744999/3401029196` and `ca-app-pub-4284405164744999/5093896531`. The timed-unlock variables remain `REWARDED_FREE_VIDEO_TIMED_UNLOCK_ENABLED=false` and `REWARDED_FREE_VIDEO_UNLOCK_HOURS=3`. Deployment health was verified active with HTTP 200. No backend code change or database migration was required.
 
 ## External dashboard requirements
 
-1. Create/link the iOS app and three iOS ad units in AdMob.
-2. Configure SSV for the iOS rewarded unit to the existing production callback URL and key.
-3. Keep the rewarded unit out of Meta mediation groups. Rewarded ads must remain AdMob-only.
-4. Enable Meta bidding for only banner and native inventory, map the iOS app/placements, and complete Meta partner/property verification.
-5. Add Meta to the AdMob GDPR and applicable US-state privacy-message partner lists, then publish the messages.
-6. Publish and verify `app-ads.txt` for both AdMob and Meta sellers.
+1. Retry AdMob app-ads.txt verification after its crawler refreshes or escalate to AdMob support. A fresh 2026-11-29 retry still failed, while the store link, public seller domain, live record, and AdMob's displayed required Google seller line match exactly.
+2. Keep the verified iOS rewarded SSV callback URL and key unchanged.
+3. Keep the rewarded unit out of Meta mediation groups. Rewarded ads are already AdMob-only.
+4. Preserve the active Meta bidding mappings for banner and native only; wait for Meta's current app review to complete.
+5. Preserve Google and Meta in the published AdMob European-regulations partner list. Review US-state message coverage only if those messages are enabled for this account.
+6. Keep the published `app-ads.txt` unchanged while AdMob's crawler refreshes. Meta has verified it; its Google and Meta records match both dashboards.
 7. Enable `REWARDED_FREE_VIDEO_TIMED_UNLOCK_ENABLED=true` only when the timed repeat behavior should go live. Keep `REWARDED_FREE_VIDEO_UNLOCK_HOURS=3`.
 
 ## Validation performed
@@ -75,9 +76,9 @@ Railway production currently has only the Android rewarded ID in `ADMOB_REWARDED
 - `plutil -lint ios/Runner/Info.plist ios/Runner/PrivacyInfo.xcprivacy`: passed.
 - Dart formatting: passed.
 - `flutter analyze --no-fatal-warnings --no-fatal-infos`: no errors. The repository still has 215 pre-existing warnings/information diagnostics.
-- Focused startup/advertising/ad-free/splash tests: 24 passed.
+- Focused startup/advertising/ad-free/StoreKit/splash tests: 32 passed.
 - `flutter build ios --simulator --debug`: passed and produced `build/ios/iphonesimulator/Runner.app`.
-- `flutter build ios --release --no-codesign --dart-define-from-file=ios/Flutter/AdMobProduction.dart-defines.json`: passed and produced an unsigned `build/ios/iphoneos/Runner.app` with the verified production identifiers. No IPA was built.
+- `flutter build ios --release --no-codesign`: passed and produced an unsigned `build/ios/iphoneos/Runner.app` with the verified production identifiers supplied by the Release xcconfig. No CLI Dart-define flag, archive, or IPA was used.
 - Placement enum usage matches `main`: 44 references on each branch.
 - Final migration diff contains no coupon additions.
 
@@ -85,15 +86,15 @@ The simulator build reports that `audio_waveforms`, `flutter_facebook_auth`, `fl
 
 ## Unverified and release blockers
 
-- Production AdMob and Meta dashboard configuration cannot be verified from the repository.
-- The deployed backend allowlist, SSV URL/key, timed-unlock switch, and placement settings must be verified manually; the backend was not modified or deployed.
+- AdMob still marks the iOS app `Requires review` pending successful app-ads.txt verification and review. Meta is `In review` pending its policy decision.
+- The AdMob UMP European-regulations message is published for both Android and iOS with Google and Meta selected.
 - ATT, UMP regional messages, real ad fill, SSV callbacks, Meta bidding, privacy options, and ad reporting require testing on a physical iPhone with production-like dashboard configuration.
-- App Store Connect privacy answers and the public privacy policy must be updated before submission; see `docs/ios-advertising-privacy-update.md`.
+- The corrected public privacy policy is live. App Store Connect still requires manual sign-in and the prepared privacy answers must be entered before submission.
 - Generate Xcode's privacy report from the final archive and reconcile it with App Store Connect before submission.
 
 ## Manual IPA command
 
-After the production xcconfig and identifiers are supplied, the exact manual command is:
+The production xcconfig and identifiers are supplied locally. A CLI fallback command is:
 
 ```bash
 flutter build ipa --release \
