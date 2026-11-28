@@ -730,9 +730,9 @@ appTranslations = <String, Map<String, String>>{
     'rewarded_ad_unavailable_message':
         'No rewarded ad is ready right now. Please check your connection and try again.',
     'rewarded_reward_free_video_first':
-        'access to the first 60% of this free video',
+        'access to the first 60% of this free video for 3 hours',
     'rewarded_reward_free_video_remaining':
-        'access to the remaining 40% of this free video',
+        'access to the remaining 40% of this free video for 3 hours',
     'rewarded_reward_daily_challenge_xp': '@count bonus XP',
     'rewarded_reward_daily_chest':
         'access to open today’s Daily Chest and receive its reward',
@@ -2756,9 +2756,9 @@ appTranslations = <String, Map<String, String>>{
     'rewarded_ad_unavailable_message':
         'এখন কোনো রিওয়ার্ড বিজ্ঞাপন প্রস্তুত নেই। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
     'rewarded_reward_free_video_first':
-        'এই বিনামূল্যের ভিডিওর প্রথম ৬০% দেখার সুযোগ',
+        'এই বিনামূল্যের ভিডিওর প্রথম ৬০% ৩ ঘণ্টার জন্য দেখার সুযোগ',
     'rewarded_reward_free_video_remaining':
-        'এই বিনামূল্যের ভিডিওর বাকি ৪০% দেখার সুযোগ',
+        'এই বিনামূল্যের ভিডিওর বাকি ৪০% ৩ ঘণ্টার জন্য দেখার সুযোগ',
     'rewarded_reward_daily_challenge_xp': '@count বোনাস XP',
     'rewarded_reward_daily_chest':
         'আজকের ডেইলি চেস্ট খুলে এর রিওয়ার্ড নেওয়ার সুযোগ',
@@ -6071,9 +6071,9 @@ appTranslations = <String, Map<String, String>>{
     'rewarded_ad_unavailable_message':
         'Nessun annuncio con premio è pronto al momento. Controlla la connessione e riprova.',
     'rewarded_reward_free_video_first':
-        'l’accesso al primo 60% di questo video gratuito',
+        'l’accesso al primo 60% di questo video gratuito per 3 ore',
     'rewarded_reward_free_video_remaining':
-        'l’accesso al restante 40% di questo video gratuito',
+        'l’accesso al restante 40% di questo video gratuito per 3 ore',
     'rewarded_reward_daily_challenge_xp': '@count XP bonus',
     'rewarded_reward_daily_chest':
         'l’accesso al forziere giornaliero di oggi e alla sua ricompensa',
