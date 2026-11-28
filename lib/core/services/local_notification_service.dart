@@ -28,6 +28,7 @@ class LocalNotificationService {
 
   bool _isInitialized = false;
   bool _isListening = false;
+  Future<void>? _initialization;
 
   /// Conversation IDs that should NOT show local notifications because the
   /// user is actively viewing that conversation in the chat screen.
@@ -40,11 +41,24 @@ class LocalNotificationService {
     importance: Importance.max,
   );
 
-  Future<void> initialize() async {
+  Future<void> initialize() {
     if (_isInitialized) {
-      return;
+      return Future<void>.value();
     }
+    final Future<void>? active = _initialization;
+    if (active != null) return active;
 
+    late final Future<void> initialization;
+    initialization = _initialize().whenComplete(() {
+      if (identical(_initialization, initialization)) {
+        _initialization = null;
+      }
+    });
+    _initialization = initialization;
+    return initialization;
+  }
+
+  Future<void> _initialize() async {
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 

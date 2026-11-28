@@ -23,7 +23,7 @@
 - Preserved the Dio/GetX `hide Response` import fix.
 - Centralized Android and iOS banner, native, and rewarded ad-unit selection.
 - Added release validation that rejects missing, malformed, or Google test ad-unit IDs.
-- Strengthened the existing Gradle release guard for `ADMOB_ANDROID_APP_ID`.
+- Strengthened the existing Gradle release guard for all Android AdMob IDs.
 - Added Google UMP consent-information updates, required consent-form display,
   `canRequestAds` gating, safe error handling, and privacy-options support.
 - Delayed Google Mobile Ads SDK initialization until UMP permits ad requests.
@@ -80,15 +80,14 @@
 
 ### Android build configuration
 
-Configure a production `ADMOB_ANDROID_APP_ID` in a non-exported project or
-user Gradle properties file. Do not commit it to this source package.
+The production Android App ID is configured in `android/admob.properties`.
 
-Supply these production values to the Flutter release build with
-`--dart-define`:
+The production Android ad-unit IDs are configured in
+`lib/core/config/mobile_ads_production_ids.dart`:
 
-- `ADMOB_REWARDED_ANDROID_ID`
-- `ADMOB_BANNER_ANDROID_ID`
-- `ADMOB_NATIVE_ANDROID_ID`
+- `androidRewarded`
+- `androidBanner`
+- `androidNative`
 
 All values must belong to the intended production AdMob application. The
 release guards reject absent, malformed, sample, or test identifiers.

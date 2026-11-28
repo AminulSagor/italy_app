@@ -29,6 +29,7 @@ import '../services/rewarded_ads/rewarded_ads_service.dart';
 import '../services/banner_ads/banner_ads_service.dart';
 import '../services/mobile_ads/mobile_ads_consent_service.dart';
 import '../services/native_ads/native_ads_service.dart';
+import 'startup_diagnostics.dart';
 
 class AppBootstrapController extends GetxController {
   AppBootstrapController();
@@ -46,15 +47,19 @@ class AppBootstrapController extends GetxController {
       }
     }
 
-    await Get.putAsync<StorageService>(
-      () => StorageService().init(),
-      permanent: true,
-    );
+    if (!Get.isRegistered<StorageService>()) {
+      await Get.putAsync<StorageService>(
+        () => StorageService().init(),
+        permanent: true,
+      );
+    }
 
-    await Get.putAsync<OtpSessionService>(
-      () => OtpSessionService(Get.find<StorageService>()).init(),
-      permanent: true,
-    );
+    if (!Get.isRegistered<OtpSessionService>()) {
+      await Get.putAsync<OtpSessionService>(
+        () => OtpSessionService(Get.find<StorageService>()).init(),
+        permanent: true,
+      );
+    }
 
     if (!Get.isRegistered<TokenService>()) {
       await Get.putAsync<TokenService>(
@@ -74,18 +79,18 @@ class AppBootstrapController extends GetxController {
     }
 
     if (!Get.isRegistered<MobileAdsConsentService>()) {
-      await Get.putAsync<MobileAdsConsentService>(
-        () => MobileAdsConsentService().init(),
+      Get.put<MobileAdsConsentService>(
+        MobileAdsConsentService(),
         permanent: true,
       );
     }
 
     if (!Get.isRegistered<RewardedAdsService>()) {
-      await Get.putAsync<RewardedAdsService>(
-        () => RewardedAdsService(
+      Get.put<RewardedAdsService>(
+        RewardedAdsService(
           apiClient: Get.find<ApiClient>(),
           mobileAdsConsentService: Get.find<MobileAdsConsentService>(),
-        ).init(),
+        ),
         permanent: true,
       );
     }
@@ -103,6 +108,8 @@ class AppBootstrapController extends GetxController {
         permanent: true,
       );
     }
+
+    unawaited(_initializeAdvertising());
 
     if (!Get.isRegistered<AppUpdateService>()) {
       Get.put<AppUpdateService>(
@@ -191,14 +198,15 @@ class AppBootstrapController extends GetxController {
     }
 
     if (!Get.isRegistered<CoursePurchaseRecoveryService>()) {
-      await Get.putAsync<CoursePurchaseRecoveryService>(
-        () => CoursePurchaseRecoveryService(
+      Get.put<CoursePurchaseRecoveryService>(
+        CoursePurchaseRecoveryService(
           billingService: Get.find<CourseGooglePlayBillingService>(),
           apiService: Get.find<ProCheckoutApiService>(),
-        ).init(),
+        ),
         permanent: true,
       );
     }
+    unawaited(_initializePurchaseRecovery());
 
     if (!Get.isRegistered<LearningActivityApiService>()) {
       Get.put<LearningActivityApiService>(
@@ -265,6 +273,32 @@ class AppBootstrapController extends GetxController {
     }
   }
 
+  static Future<void> _initializeAdvertising() async {
+    try {
+      await StartupDiagnostics.trace<RewardedAdsService>(
+        'mobile_ads',
+        Get.find<RewardedAdsService>().init,
+        timeout: const Duration(seconds: 70),
+      );
+    } catch (_) {
+      // Advertising remains unavailable until a later explicit retry. Consent
+      // state defaults to false, so no ad request can escape this failure.
+    }
+  }
+
+  static Future<void> _initializePurchaseRecovery() async {
+    try {
+      await StartupDiagnostics.trace<CoursePurchaseRecoveryService>(
+        'store_billing',
+        Get.find<CoursePurchaseRecoveryService>().init,
+        timeout: const Duration(seconds: 20),
+      );
+    } catch (_) {
+      // Pending purchases remain persisted. Login, checkout, or app resume can
+      // safely retry the same single-flight initialization later.
+    }
+  }
+
   @override
   void onReady() {
     super.onReady();
@@ -273,7 +307,10 @@ class AppBootstrapController extends GetxController {
 
   Future<void> _bootstrap() async {
     try {
-      await Get.find<AppUpdateService>().handleStartupUpdate();
+      await StartupDiagnostics.trace<void>(
+        'update_check',
+        Get.find<AppUpdateService>().handleStartupUpdate,
+      );
 
       final StorageService storageService = Get.find<StorageService>();
       final TokenService tokenService = Get.find<TokenService>();
@@ -296,8 +333,17 @@ class AppBootstrapController extends GetxController {
          * call was accepted, the call screen still receives priority.
          */
         if (Get.isRegistered<IncomingCallCoordinator>()) {
-          await Get.find<IncomingCallCoordinator>()
-              .restorePendingAcceptedCall();
+          try {
+            await Get.find<IncomingCallCoordinator>()
+                .restorePendingAcceptedCall()
+                .timeout(const Duration(seconds: 5));
+          } on TimeoutException catch (error, stackTrace) {
+            await StartupDiagnostics.recordFailure(
+              'accepted_call_restore',
+              error,
+              stackTrace,
+            );
+          }
         }
 
         /*

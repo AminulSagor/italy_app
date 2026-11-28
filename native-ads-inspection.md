@@ -247,7 +247,7 @@ The fixed Home, Practice Hub, AI Tutor, video-complete, and Career Track Detail 
 - Keep platform IDs separate. Development IDs:
   - Android: `ca-app-pub-3940256099942544/2247696110`
   - iOS: `ca-app-pub-3940256099942544/3986624511`
-- Production IDs should come from `ADMOB_NATIVE_ANDROID_ID` and `ADMOB_NATIVE_IOS_ID` Dart defines. In release, fail closed when missing or equal to a Google test ID.
+- Android production IDs come from the committed mobile ads configuration; iOS continues to use `ADMOB_NATIVE_IOS_ID`. Release validation fails closed when IDs are missing, invalid, or equal to Google test IDs.
 - Load through AdMob's `NativeAd` API so configured mediation demand can participate.
 - Key cached/in-flight ads by stable slot identity such as `placement + contentContextId + sourceBoundary`, not visual list index alone.
 - Deduplicate concurrent loads, cap retained ads to visible/near-visible slots, dispose evicted ads, and invalidate all loads on eligibility loss.

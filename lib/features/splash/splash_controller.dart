@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 
 import '../../core/localization/translation_service.dart';
+import '../../core/bootstrap/startup_diagnostics.dart';
 import '../../core/services/storage_service.dart';
 import '../../routes/app_routes.dart';
 
@@ -79,19 +80,29 @@ class SplashController extends GetxController {
     _isNavigating = true;
 
     try {
-      /*
-       * The onboarding/splash screen should appear only
-       * on the first installation.
-       */
-      await _storageService.setFirstTimeUser(false);
-
       Get.offAllNamed(routeName);
-    } catch (_) {
-      /*
-       * Allow the user to try again if saving the
-       * first-time state unexpectedly fails.
-       */
+    } catch (error, stackTrace) {
       _isNavigating = false;
+      await StartupDiagnostics.recordFailure(
+        'onboarding_navigation',
+        error,
+        stackTrace,
+      );
+      return;
+    }
+
+    try {
+      // Persistence must not hold the user on the onboarding screen. If this
+      // write fails, the safe fallback is to show onboarding again next launch.
+      await _storageService
+          .setFirstTimeUser(false)
+          .timeout(const Duration(seconds: 5));
+    } catch (error, stackTrace) {
+      await StartupDiagnostics.recordFailure(
+        'onboarding_persistence',
+        error,
+        stackTrace,
+      );
     }
   }
 

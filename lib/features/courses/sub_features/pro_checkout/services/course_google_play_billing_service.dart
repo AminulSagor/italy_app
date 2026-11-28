@@ -121,7 +121,9 @@ class CourseGooglePlayBillingService extends GetxService {
     );
 
     try {
-      isAvailable.value = await _inAppPurchase.isAvailable();
+      isAvailable.value = await _inAppPurchase.isAvailable().timeout(
+        const Duration(seconds: 12),
+      );
 
       if (!isAvailable.value) {
         lastError.value =

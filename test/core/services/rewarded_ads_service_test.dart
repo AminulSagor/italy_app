@@ -1,7 +1,18 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:italir_pothe/core/models/rewarded_ads_models.dart';
+import 'package:italir_pothe/core/services/mobile_ads/mobile_ads_consent_service.dart';
 import 'package:italir_pothe/core/services/rewarded_ads/rewarded_ads_service.dart';
+
+class _CountingConsentService extends MobileAdsConsentService {
+  int initializationCount = 0;
+
+  @override
+  Future<MobileAdsConsentService> init() async {
+    initializationCount += 1;
+    return this;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +49,29 @@ void main() {
     );
     return dio;
   }
+
+  test('concurrent ad initialization is single-flight', () async {
+    final _CountingConsentService consent = _CountingConsentService();
+    final Dio dio = mockDio((RequestOptions options) async {
+      return Response<Map<String, dynamic>>(
+        requestOptions: options,
+        statusCode: 200,
+        data: configuration(adsEnabled: false),
+      );
+    });
+    final RewardedAdsService service = RewardedAdsService(
+      dio: dio,
+      mobileAdsConsentService: consent,
+    );
+
+    await Future.wait<RewardedAdsService>(<Future<RewardedAdsService>>[
+      service.init(),
+      service.init(),
+      service.init(),
+    ]);
+
+    expect(consent.initializationCount, 1);
+  });
 
   test(
     'debug confirmation succeeds through complete-test on staging',

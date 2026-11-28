@@ -8,9 +8,17 @@ class AppBootstrapView extends GetView<AppBootstrapController> {
 
   @override
   Widget build(BuildContext context) {
-
     return const Scaffold(
-      body: SizedBox.expand(),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('Starting…'),
+          ],
+        ),
+      ),
     );
   }
 }

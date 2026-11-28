@@ -50,18 +50,82 @@ val isReleaseBuildRequested = gradle.startParameter.taskNames.any { taskName ->
 val facebookAppId = providers.gradleProperty("FACEBOOK_APP_ID").orElse("0").get()
 val facebookClientToken = providers.gradleProperty("FACEBOOK_CLIENT_TOKEN").orElse("0").get()
 val googleSampleAdMobAppId = "ca-app-pub-3940256099942544~3347511713"
-val admobAndroidAppId = providers.gradleProperty("ADMOB_ANDROID_APP_ID")
-    .orElse(googleSampleAdMobAppId)
-    .get()
+val googleSampleAndroidAdUnitIds = setOf(
+    "ca-app-pub-3940256099942544/5224354917",
+    "ca-app-pub-3940256099942544/6300978111",
+    "ca-app-pub-3940256099942544/2247696110",
+)
+val admobProperties = Properties()
+val admobPropertiesFile = rootProject.file("admob.properties")
+if (admobPropertiesFile.exists()) {
+    FileInputStream(admobPropertiesFile).use { inputStream ->
+        admobProperties.load(inputStream)
+    }
+}
+val productionAdmobAndroidAppId =
+    admobProperties.getProperty("ADMOB_ANDROID_APP_ID")?.trim().orEmpty()
+val mobileAdsProductionIdsFile =
+    rootProject.file("../lib/core/config/mobile_ads_production_ids.dart")
+val mobileAdsProductionIdsSource =
+    if (mobileAdsProductionIdsFile.exists()) {
+        mobileAdsProductionIdsFile.readText()
+    } else {
+        ""
+    }
+fun readDartStringConstant(name: String): String {
+    val pattern = Regex(
+        "static\\s+const\\s+String\\s+" +
+                Regex.escape(name) +
+                "\\s*=\\s*['\"]([^'\"]+)['\"]\\s*;",
+    )
+    return pattern.find(mobileAdsProductionIdsSource)
+        ?.groupValues
+        ?.get(1)
+        ?.trim()
+        .orEmpty()
+}
+val productionAndroidAdUnitIds = mapOf(
+    "androidRewarded" to readDartStringConstant("androidRewarded"),
+    "androidBanner" to readDartStringConstant("androidBanner"),
+    "androidNative" to readDartStringConstant("androidNative"),
+)
+val admobAndroidAppId = if (isReleaseBuildRequested) {
+    productionAdmobAndroidAppId
+} else {
+    googleSampleAdMobAppId
+}
 val admobAppIdPattern = Regex("^ca-app-pub-[0-9]+~[0-9]+$")
+val admobAdUnitIdPattern = Regex("^ca-app-pub-[0-9]+/[0-9]+$")
 
 if (isReleaseBuildRequested) {
-    if (admobAndroidAppId == googleSampleAdMobAppId ||
-        !admobAppIdPattern.matches(admobAndroidAppId.trim())) {
+    if (!admobPropertiesFile.exists() ||
+        admobAndroidAppId == googleSampleAdMobAppId ||
+        !admobAppIdPattern.matches(admobAndroidAppId)) {
         throw GradleException(
             "Release build blocked: ADMOB_ANDROID_APP_ID must be a production " +
-                    "AdMob app ID in ca-app-pub-<publisher>~<app> format, set in " +
-                    "android/gradle.properties or ~/.gradle/gradle.properties.",
+                    "AdMob app ID in ca-app-pub-<publisher>~<app> format in " +
+                    "android/admob.properties.",
+        )
+    }
+    val invalidAdUnitIds = productionAndroidAdUnitIds.filter { (_, value) ->
+        !admobAdUnitIdPattern.matches(value) ||
+                googleSampleAndroidAdUnitIds.contains(value)
+    }.keys
+    if (invalidAdUnitIds.isNotEmpty()) {
+        throw GradleException(
+            "Release build blocked: missing, invalid, or sample Android AdMob " +
+                    "unit IDs in lib/core/config/mobile_ads_production_ids.dart: " +
+                    invalidAdUnitIds.joinToString(),
+        )
+    }
+    val publisherId = admobAndroidAppId.substringBefore('~')
+    val mismatchedPublishers = productionAndroidAdUnitIds.filter { (_, value) ->
+        value.substringBefore('/') != publisherId
+    }.keys
+    if (mismatchedPublishers.isNotEmpty()) {
+        throw GradleException(
+            "Release build blocked: Android AdMob IDs do not share the App ID " +
+                    "publisher: " + mismatchedPublishers.joinToString(),
         )
     }
     if (facebookAppId == "0" || facebookClientToken == "0") {

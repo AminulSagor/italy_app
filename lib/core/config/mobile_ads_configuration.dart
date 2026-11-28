@@ -2,16 +2,13 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'mobile_ads_production_ids.dart';
+
 abstract final class MobileAdsConfiguration {
-  static const String androidRewardedId = String.fromEnvironment(
-    'ADMOB_REWARDED_ANDROID_ID',
-  );
-  static const String androidBannerId = String.fromEnvironment(
-    'ADMOB_BANNER_ANDROID_ID',
-  );
-  static const String androidNativeId = String.fromEnvironment(
-    'ADMOB_NATIVE_ANDROID_ID',
-  );
+  static const String androidRewardedId =
+      MobileAdsProductionIds.androidRewarded;
+  static const String androidBannerId = MobileAdsProductionIds.androidBanner;
+  static const String androidNativeId = MobileAdsProductionIds.androidNative;
 
   static const String iosRewardedId = String.fromEnvironment(
     'ADMOB_REWARDED_IOS_ID',
@@ -89,7 +86,7 @@ abstract final class MobileAdsConfiguration {
     if (invalid.isNotEmpty) {
       throw StateError(
         'Release advertising configuration is missing or invalid: '
-        '${invalid.join(', ')}. Supply production values with --dart-define.',
+        '${invalid.join(', ')}.',
       );
     }
   }

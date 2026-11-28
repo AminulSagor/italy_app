@@ -12,6 +12,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'core/bindings/initial_bindings.dart';
 import 'core/bootstrap/app_bootstrap_controller.dart';
+import 'core/bootstrap/startup_diagnostics.dart';
 import 'core/localization/translation_service.dart';
 import 'core/services/callkit_background_action_handler.dart';
 import 'core/services/callkit_incoming_service.dart';
@@ -31,6 +32,9 @@ import 'features/messages/sub-feature/call/controllers/message_call_controller.d
 import 'features/messages/sub-feature/call/service/call_socket_service.dart';
 import 'features/messages/sub-feature/call/service/incoming_call_coordinator.dart';
 import 'routes/routes.dart';
+
+Future<FirebaseApp>? _firebaseInitialization;
+Future<void>? _callkitBackgroundRegistration;
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -67,38 +71,103 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp();
-  await _configureCrashlytics();
+  final bool started = await _startApplication();
+  if (!started) {
+    runApp(const _StartupRecoveryApp());
+  }
+}
 
-  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-  await FlutterCallkitIncoming.onBackgroundMessage(
-    callkitBackgroundActionHandler,
+Future<bool> _startApplication() async {
+  if (Firebase.apps.isEmpty) {
+    try {
+      final Future<FirebaseApp> initialization = _firebaseInitialization ??=
+          Firebase.initializeApp();
+      await StartupDiagnostics.trace<void>('firebase', () async {
+        await initialization;
+      }, timeout: const Duration(seconds: 15));
+    } catch (_) {
+      // Firebase-backed features may recover when the underlying platform
+      // initialization completes. They are not allowed to hide the app UI.
+    }
+  }
+
+  if (Firebase.apps.isNotEmpty) {
+    await _runOptionalStartupStage(
+      'crashlytics',
+      _configureCrashlytics,
+      timeout: const Duration(seconds: 5),
+    );
+  }
+
+  await _runOptionalStartupStage('fcm_background_handler', () async {
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  });
+  await _runOptionalStartupStage(
+    'callkit_background_handler',
+    () => _callkitBackgroundRegistration ??=
+        FlutterCallkitIncoming.onBackgroundMessage(
+          callkitBackgroundActionHandler,
+        ),
+    timeout: const Duration(seconds: 5),
   );
 
-  await LocalNotificationService.instance.initialize();
-  LocalNotificationService.instance.listenToForegroundMessages();
+  await _runOptionalStartupStage(
+    'local_notifications',
+    LocalNotificationService.instance.initialize,
+    timeout: const Duration(seconds: 5),
+  );
+  await _runOptionalStartupStage('notification_listeners', () async {
+    LocalNotificationService.instance.listenToForegroundMessages();
+  });
 
-  await AppBootstrapController.init();
+  try {
+    await StartupDiagnostics.trace<void>(
+      'core_dependencies',
+      AppBootstrapController.init,
+    );
+  } catch (_) {
+    return false;
+  }
 
   /*
    * Register TokenService-dependent call services before
    * CallKit callbacks try to access them through Get.find().
    */
-  InitialBindings().dependencies();
+  try {
+    await StartupDiagnostics.trace<void>('initial_bindings', () async {
+      InitialBindings().dependencies();
+    });
+  } catch (_) {
+    return false;
+  }
 
-  final ConnectivityService connectivityService = Get.put<ConnectivityService>(
-    ConnectivityService(),
-    permanent: true,
+  final ConnectivityService connectivityService =
+      Get.isRegistered<ConnectivityService>()
+      ? Get.find<ConnectivityService>()
+      : Get.put<ConnectivityService>(ConnectivityService(), permanent: true);
+
+  await _runOptionalStartupStage(
+    'connectivity',
+    connectivityService.init,
+    timeout: const Duration(seconds: 7),
   );
-
-  await connectivityService.init();
 
   // Attach foreground FCM and CallKit event listeners before the first frame
   // so the first incoming call after installation cannot be missed.
-  await _initializeCallKitListeners();
+  await _runOptionalStartupStage(
+    'callkit_listeners',
+    _initializeCallKitListeners,
+    timeout: const Duration(seconds: 5),
+  );
 
-  Get.put<ScreenProtectionService>(ScreenProtectionService(), permanent: true);
+  if (!Get.isRegistered<ScreenProtectionService>()) {
+    Get.put<ScreenProtectionService>(
+      ScreenProtectionService(),
+      permanent: true,
+    );
+  }
 
+  await StartupDiagnostics.breadcrumb('run_app');
   runApp(ItalyApp(initialRoute: AppPages.initial));
 
   /*
@@ -107,8 +176,81 @@ Future<void> main() async {
    * background or terminated state.
    */
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    unawaited(StartupDiagnostics.breadcrumb('first_frame'));
     unawaited(_completeCallKitStartup());
   });
+
+  return true;
+}
+
+Future<void> _runOptionalStartupStage(
+  String stage,
+  Future<void> Function() operation, {
+  Duration? timeout,
+}) async {
+  try {
+    await StartupDiagnostics.trace<void>(stage, operation, timeout: timeout);
+  } catch (_) {
+    // Optional integrations recover independently and must not prevent the
+    // application from drawing its first frame.
+  }
+}
+
+class _StartupRecoveryApp extends StatefulWidget {
+  const _StartupRecoveryApp();
+
+  @override
+  State<_StartupRecoveryApp> createState() => _StartupRecoveryAppState();
+}
+
+class _StartupRecoveryAppState extends State<_StartupRecoveryApp> {
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    final bool started = await _startApplication();
+    if (!started && mounted) {
+      setState(() => _retrying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(Icons.sync_problem, size: 48),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'The app could not finish starting.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Please check your device storage and try again.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _retrying ? null : _retry,
+                    child: Text(_retrying ? 'Trying again…' : 'Try again'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 Future<void> _configureCrashlytics() async {
