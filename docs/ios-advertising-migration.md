@@ -27,23 +27,36 @@ Date: 2026-11-29
 
 ## Configuration required before release
 
-No production advertising identifier was invented or committed. Create the ignored file `ios/Flutter/AdMobProduction.xcconfig` from its example and set:
+The production identifiers were verified in AdMob on 2026-11-29. They are stored in the ignored local files `ios/Flutter/AdMobProduction.xcconfig` and `ios/Flutter/AdMobProduction.dart-defines.json`; no production identifier is committed in a tracked configuration file. The checked-in `.example` files document the required shape.
 
-```xcconfig
-ADMOB_IOS_APP_ID=ca-app-pub-REAL_PUBLISHER_ID~REAL_IOS_APP_ID
-```
+Verified iOS AdMob configuration:
 
-Supply the three distinct iOS ad unit identifiers at build time:
+- App ID: `ca-app-pub-4284405164744999~4091806050`
+- Rewarded: `ca-app-pub-4284405164744999/5093896531`
+- Banner: `ca-app-pub-4284405164744999/7302303656`
+- Native advanced: `ca-app-pub-4284405164744999/2614063692`
 
-```text
-ADMOB_REWARDED_IOS_ID
-ADMOB_BANNER_IOS_ID
-ADMOB_NATIVE_IOS_ID
-```
+The release validator rejects missing identifiers and Google's sample identifiers. Debug builds continue to use Google's official iOS test identifiers.
 
-The release validator rejects missing identifiers and Google's sample identifiers. Debug builds use Google's official iOS test identifiers.
+AdMob dashboard verification:
 
-In the deployed backend, add the iOS rewarded unit to the comma-separated `ADMOB_REWARDED_ALLOWED_AD_UNIT_IDS` allowlist. Keep the Android unit in the same list. This is an environment update only; no backend code change or database migration is required.
+- The iOS app exists with three active ad units. AdMob currently marks it `Requires review` and limits serving until its App Store listing is linked.
+- Banner and Native mediation groups are enabled for iOS, target all IDFA states and all countries, and contain AdMob plus active Meta bidding mappings.
+- Rewarded has zero mediation groups and remains AdMob-only.
+- The rewarded SSV callback was verified successfully and saved as `https://italir-pothe-backend-production.up.railway.app/rewarded-ads/ssv`.
+- European regulations has one published message, but it is named `Italir Pothe Android GDPR Consent`; iOS targeting could not be confirmed and must be added or separately published before release.
+- No IDFA explainer message exists in AdMob. The native ATT explanation remains implemented in the app; an AdMob IDFA pre-prompt is optional.
+
+Meta dashboard verification:
+
+- Property `Italir Pothe` includes Android and iOS.
+- The iOS app has one ad space with exactly two placements: Banner `1654225763019198_1677405364034571` and Native `1654225763019198_1677405524034555`.
+- Those placement IDs match the active AdMob mappings.
+- No Meta rewarded placement exists.
+- Both Meta placements are currently `Idle` until production requests begin.
+- The Meta iOS app is missing its App Store URL; add it only after the listing has a valid public URL.
+
+Railway production currently has only the Android rewarded ID in `ADMOB_REWARDED_ALLOWED_AD_UNIT_IDS`. After explicit approval, replace its value with `ca-app-pub-4284405164744999/3401029196,ca-app-pub-4284405164744999/5093896531`. The existing timed-unlock variables are `REWARDED_FREE_VIDEO_TIMED_UNLOCK_ENABLED=false` and `REWARDED_FREE_VIDEO_UNLOCK_HOURS=3`. This is an environment update only; no backend code change or database migration is required.
 
 ## External dashboard requirements
 
@@ -64,6 +77,7 @@ In the deployed backend, add the iOS rewarded unit to the comma-separated `ADMOB
 - `flutter analyze --no-fatal-warnings --no-fatal-infos`: no errors. The repository still has 215 pre-existing warnings/information diagnostics.
 - Focused startup/advertising/ad-free/splash tests: 24 passed.
 - `flutter build ios --simulator --debug`: passed and produced `build/ios/iphonesimulator/Runner.app`.
+- `flutter build ios --release --no-codesign --dart-define-from-file=ios/Flutter/AdMobProduction.dart-defines.json`: passed and produced an unsigned `build/ios/iphoneos/Runner.app` with the verified production identifiers. No IPA was built.
 - Placement enum usage matches `main`: 44 references on each branch.
 - Final migration diff contains no coupon additions.
 
@@ -83,9 +97,7 @@ After the production xcconfig and identifiers are supplied, the exact manual com
 
 ```bash
 flutter build ipa --release \
-  --dart-define=ADMOB_REWARDED_IOS_ID=ca-app-pub-REAL_PUBLISHER_ID/REAL_REWARDED_ID \
-  --dart-define=ADMOB_BANNER_IOS_ID=ca-app-pub-REAL_PUBLISHER_ID/REAL_BANNER_ID \
-  --dart-define=ADMOB_NATIVE_IOS_ID=ca-app-pub-REAL_PUBLISHER_ID/REAL_NATIVE_ID
+  --dart-define-from-file=ios/Flutter/AdMobProduction.dart-defines.json
 ```
 
 This command was documented but not run.
