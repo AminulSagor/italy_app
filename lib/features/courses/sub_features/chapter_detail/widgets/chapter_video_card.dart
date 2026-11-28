@@ -435,7 +435,10 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
     }
 
     if (!_initialRewardGatePassed) {
-      return _requestRewardedAdGate(isThresholdGate: false);
+      final bool initialAllowed = await _requestRewardedAdGate(
+        isThresholdGate: false,
+      );
+      if (!initialAllowed) return false;
     }
 
     if (_currentVideoPercent < _rewardedAdThresholdPercent ||
@@ -487,6 +490,9 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
       final bool allowed = await rewardedAds.gate(
         RewardedPlacement.freeVideo,
         contextId: widget.detail.id,
+        gateStage: isThresholdGate
+            ? FreeVideoGateStage.progress60
+            : FreeVideoGateStage.initial,
         rewardDescription:
             (isThresholdGate
                     ? 'rewarded_reward_free_video_remaining'

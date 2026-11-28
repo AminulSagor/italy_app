@@ -8,9 +8,6 @@ import '../../../../../core/widgets/app_pdf_viewer.dart';
 import '../../../../../routes/app_route_arguments.dart';
 import '../../../../../routes/app_routes.dart';
 import '../../../models/course_models.dart';
-import '../../quiz/controllers/quiz_controller.dart';
-import '../../quiz/services/quiz_api_service.dart';
-import '../../quiz/services/quiz_mock_service.dart';
 import '../../vocabulary/controllers/vocabulary_controller.dart';
 import '../../vocabulary/services/vocabulary_api_service.dart';
 import '../models/chapter_detail_models.dart';
@@ -611,16 +608,6 @@ class ChapterDetailController extends GetxController {
     }
 
     await loadDetail();
-
-    if (Get.isRegistered<QuizController>(tag: tag)) {
-      Get.delete<QuizController>(tag: tag, force: true);
-    }
-    if (Get.isRegistered<QuizApiService>(tag: tag)) {
-      Get.delete<QuizApiService>(tag: tag, force: true);
-    }
-    if (Get.isRegistered<QuizMockService>(tag: tag)) {
-      Get.delete<QuizMockService>(tag: tag, force: true);
-    }
   }
 
   Future<void> openVocabulary() async {

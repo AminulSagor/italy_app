@@ -18,13 +18,15 @@ import '../widgets/quiz_result_widgets.dart';
 import '../../../../../core/widgets/ads/adaptive_banner_ad_slot.dart';
 import '../../../../../core/services/banner_ads/banner_ads_service.dart';
 
-class QuizView extends GetView<QuizController> {
+class QuizView extends StatelessWidget {
   final String controllerTag;
+  final QuizController controller;
 
-  const QuizView({super.key, required this.controllerTag});
-
-  @override
-  String? get tag => controllerTag;
+  const QuizView({
+    super.key,
+    required this.controllerTag,
+    required this.controller,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -236,7 +238,10 @@ class QuizView extends GetView<QuizController> {
 
     final Object? routeResult = await Get.toNamed(
       AppRoutes.quizCompletion,
-      arguments: ControllerTagRouteArguments(controllerTag: controllerTag),
+      arguments: QuizControllerRouteArguments(
+        controllerTag: controllerTag,
+        controller: controller,
+      ),
     );
 
     if (routeResult == true) {
@@ -253,7 +258,10 @@ class QuizView extends GetView<QuizController> {
 
     final Object? routeResult = await Get.toNamed(
       AppRoutes.quizCompletion,
-      arguments: ControllerTagRouteArguments(controllerTag: controllerTag),
+      arguments: QuizControllerRouteArguments(
+        controllerTag: controllerTag,
+        controller: controller,
+      ),
     );
 
     if (routeResult == true) {
@@ -336,7 +344,8 @@ class _QuizQuestionScrollContentState
         viewportHeight: _viewportHeight,
         bottomReserve: widget.bottomReserve,
         contentHeight: baseContentHeight,
-        bannerAllowance: 100.h,
+        bannerAllowance:
+            BannerAdsService.maxInlineBannerHeight.toDouble() + 12.h,
       );
       if (hasSpaceForBanner != _showBanner) {
         setState(() => _showBanner = hasSpaceForBanner);

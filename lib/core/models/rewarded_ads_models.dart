@@ -15,6 +15,57 @@ enum RewardedPlacement {
   final String apiValue;
 }
 
+enum FreeVideoGateStage {
+  initial('initial'),
+  progress60('progress_60');
+
+  const FreeVideoGateStage(this.apiValue);
+  final String apiValue;
+}
+
+class RewardedSessionStart {
+  const RewardedSessionStart({
+    required this.required,
+    required this.granted,
+    required this.entitlementGranted,
+    required this.resumed,
+    required this.verificationPending,
+    this.sessionId,
+    this.ssvUserId,
+    this.contextId,
+    this.gateStage,
+  });
+
+  final bool required;
+  final bool granted;
+  final bool entitlementGranted;
+  final bool resumed;
+  final bool verificationPending;
+  final String? sessionId;
+  final String? ssvUserId;
+  final String? contextId;
+  final FreeVideoGateStage? gateStage;
+
+  factory RewardedSessionStart.fromJson(Map<String, dynamic> json) {
+    final String? rawGateStage = json['gateStage']?.toString();
+    return RewardedSessionStart(
+      required: json['required'] == true,
+      granted: json['granted'] == true,
+      entitlementGranted: json['entitlementGranted'] == true,
+      resumed: json['resumed'] == true,
+      verificationPending: json['verificationPending'] == true,
+      sessionId: json['sessionId']?.toString(),
+      ssvUserId: json['ssvUserId']?.toString(),
+      contextId: json['contextId']?.toString(),
+      gateStage: switch (rawGateStage) {
+        'initial' => FreeVideoGateStage.initial,
+        'progress_60' => FreeVideoGateStage.progress60,
+        _ => null,
+      },
+    );
+  }
+}
+
 enum RewardedVerificationResult {
   granted,
   pending,

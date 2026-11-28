@@ -118,8 +118,16 @@ class _AdaptiveBannerAdSlotState extends State<AdaptiveBannerAdSlot> {
       _handleLoadFailure();
       return;
     }
+    final AdSize resolvedSize = await banner.getPlatformAdSize() ?? size;
+    if (!mounted || generation != _loadGeneration) {
+      banner.dispose();
+      return;
+    }
     _cancelRetry(resetAttempt: true);
-    setState(() => _banner = banner);
+    setState(() {
+      _size = resolvedSize;
+      _banner = banner;
+    });
   }
 
   void _handleLoadFailure() {

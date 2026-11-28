@@ -27,9 +27,9 @@ class NativeAdSlot extends StatefulWidget {
 
 class _NativeAdSlotState extends State<NativeAdSlot> {
   static const List<Duration> _retryDelays = <Duration>[
-    Duration(seconds: 5),
-    Duration(seconds: 15),
-    Duration(seconds: 30),
+    Duration(minutes: 1),
+    Duration(minutes: 3),
+    Duration(minutes: 10),
   ];
 
   late final NativeAdsService _service;
@@ -65,7 +65,7 @@ class _NativeAdSlotState extends State<NativeAdSlot> {
     }
   }
 
-  Future<void> _sync() async {
+  Future<void> _sync({bool showLoadingPlaceholder = true}) async {
     if (!_service.canRequestPlacement(widget.placement)) {
       _cancelRetry(resetAttempt: true);
       _generation += 1;
@@ -79,7 +79,7 @@ class _NativeAdSlotState extends State<NativeAdSlot> {
       return;
     }
     if (_ad != null) return;
-    if (!_reserveSpace && mounted) {
+    if (showLoadingPlaceholder && !_reserveSpace && mounted) {
       setState(() => _reserveSpace = true);
     }
     final int generation = ++_generation;
@@ -89,9 +89,11 @@ class _NativeAdSlotState extends State<NativeAdSlot> {
     );
     if (!mounted || generation != _generation) return;
     if (ad == null) {
-      if (!_scheduleRetry()) {
-        setState(() => _reserveSpace = false);
-      }
+      // No-fill is a normal ad-network response. Remove the loading UI
+      // immediately and retry quietly later so users never see a persistent
+      // spinner or a sudden late layout change.
+      if (_reserveSpace) setState(() => _reserveSpace = false);
+      _scheduleRetry();
       return;
     }
     _cancelRetry(resetAttempt: true);
@@ -113,7 +115,7 @@ class _NativeAdSlotState extends State<NativeAdSlot> {
         if (mounted) setState(() => _reserveSpace = false);
         return;
       }
-      unawaited(_sync());
+      unawaited(_sync(showLoadingPlaceholder: false));
     });
     return true;
   }

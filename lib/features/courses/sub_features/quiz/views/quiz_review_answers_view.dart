@@ -12,16 +12,15 @@ import '../controllers/quiz_controller.dart';
 import '../models/quiz_models.dart';
 import '../widgets/quiz_review_widgets.dart';
 
-class QuizReviewAnswersView extends GetView<QuizController> {
+class QuizReviewAnswersView extends StatelessWidget {
   final String controllerTag;
+  final QuizController controller;
 
   const QuizReviewAnswersView({
     super.key,
     required this.controllerTag,
+    required this.controller,
   });
-
-  @override
-  String? get tag => controllerTag;
 
   @override
   Widget build(BuildContext context) {
