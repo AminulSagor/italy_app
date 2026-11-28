@@ -16,10 +16,13 @@ class ConnectivityService extends GetxService with WidgetsBindingObserver {
   StreamSubscription<InternetStatus>? _subscription;
   Timer? _offlineTimer;
   int _statusRevision = 0;
+  Future<void>? _initialization;
 
   bool get isOffline => !isOnline.value;
 
-  Future<void> init() async {
+  Future<void> init() => _initialization ??= _initialize();
+
+  Future<void> _initialize() async {
     WidgetsBinding.instance.addObserver(this);
 
     _subscription = _connection.onStatusChange.distinct().listen(

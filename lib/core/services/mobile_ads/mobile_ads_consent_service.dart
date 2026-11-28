@@ -8,6 +8,8 @@ import '../../config/mobile_advertising_policy.dart';
 import '../../config/mobile_ads_configuration.dart';
 
 class MobileAdsConsentService extends GetxService {
+  static const Duration _platformCallTimeout = Duration(seconds: 10);
+  static const Duration _sdkInitializationTimeout = Duration(seconds: 15);
   final RxBool canRequestAds = false.obs;
   final RxBool privacyOptionsRequired = false.obs;
   final RxnString lastError = RxnString();
@@ -43,7 +45,7 @@ class MobileAdsConsentService extends GetxService {
       await ConsentForm.showPrivacyOptionsForm((FormError? error) {
         if (error != null) _recordError('Privacy options form', error);
         if (!completer.isCompleted) completer.complete();
-      });
+      }).timeout(_platformCallTimeout);
     } catch (error, stackTrace) {
       lastError.value = 'Unable to show advertising privacy options.';
       debugPrint('${lastError.value}: $error');
@@ -87,7 +89,7 @@ class MobileAdsConsentService extends GetxService {
     await ConsentForm.loadAndShowConsentFormIfRequired((FormError? error) {
       if (error != null) _recordError('Consent form', error);
       if (!form.isCompleted) form.complete();
-    });
+    }).timeout(_platformCallTimeout);
     await form.future.timeout(
       const Duration(seconds: 30),
       onTimeout: () {
@@ -98,10 +100,13 @@ class MobileAdsConsentService extends GetxService {
 
   Future<void> _refreshConsentState() async {
     try {
-      canRequestAds.value = await ConsentInformation.instance.canRequestAds();
+      canRequestAds.value = await ConsentInformation.instance
+          .canRequestAds()
+          .timeout(_platformCallTimeout);
       privacyOptionsRequired.value =
           await ConsentInformation.instance
-              .getPrivacyOptionsRequirementStatus() ==
+              .getPrivacyOptionsRequirementStatus()
+              .timeout(_platformCallTimeout) ==
           PrivacyOptionsRequirementStatus.required;
     } catch (error, stackTrace) {
       canRequestAds.value = false;
@@ -114,7 +119,7 @@ class MobileAdsConsentService extends GetxService {
   Future<void> _initializeSdkIfAllowed() async {
     if (_sdkInitialized || !canRequestAds.value) return;
     try {
-      await MobileAds.instance.initialize();
+      await MobileAds.instance.initialize().timeout(_sdkInitializationTimeout);
       _sdkInitialized = true;
     } catch (error, stackTrace) {
       canRequestAds.value = false;

@@ -32,10 +32,15 @@ class CoursePurchaseRecoveryService extends GetxService
 
   bool _isRecovering = false;
   int _suspensionCount = 0;
+  Future<CoursePurchaseRecoveryService>? _initialization;
 
   bool get isSuspended => _suspensionCount > 0;
 
-  Future<CoursePurchaseRecoveryService> init() async {
+  Future<CoursePurchaseRecoveryService> init() {
+    return _initialization ??= _initializeInternal();
+  }
+
+  Future<CoursePurchaseRecoveryService> _initializeInternal() async {
     WidgetsBinding.instance.addObserver(this);
 
     await _billingService.initialize();
@@ -122,6 +127,11 @@ class CoursePurchaseRecoveryService extends GetxService
     if (_isRecovering ||
         isSuspended ||
         (!Platform.isAndroid && !Platform.isIOS)) {
+      return;
+    }
+
+    await init();
+    if (_isRecovering || isSuspended) {
       return;
     }
 

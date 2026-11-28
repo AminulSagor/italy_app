@@ -39,16 +39,20 @@ class AppUpdateService {
 
     try {
       final String platform = Platform.isAndroid ? 'android' : 'ios';
-      final response = await apiClient.dio.get<Map<String, dynamic>>(
-        '/app-update/config',
-        queryParameters: <String, String>{'platform': platform},
-      );
+      final response = await apiClient.dio
+          .get<Map<String, dynamic>>(
+            '/app-update/config',
+            queryParameters: <String, String>{'platform': platform},
+          )
+          .timeout(const Duration(seconds: 12));
       final Map<String, dynamic>? data = response.data;
       if (data == null) return;
 
       final AppUpdateConfiguration configuration =
           AppUpdateConfiguration.fromJson(data);
-      final PackageInfo packageInfo = await PackageInfo.fromPlatform();
+      final PackageInfo packageInfo = await PackageInfo.fromPlatform().timeout(
+        const Duration(seconds: 5),
+      );
       final AppUpdateDecision decision = decide(
         installedVersion: packageInfo.version,
         configuration: configuration,

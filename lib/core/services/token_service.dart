@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -13,9 +14,7 @@ class TokenService extends GetxService {
   static const Duration _expiryTolerance = Duration(seconds: 30);
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
-    aOptions: AndroidOptions(
-      encryptedSharedPreferences: true,
-    ),
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
   );
 
   String? _accessToken;
@@ -36,8 +35,19 @@ class TokenService extends GetxService {
     String? storedTokenType;
 
     try {
-      storedToken = await _storage.read(key: _accessTokenKey);
-      storedTokenType = await _storage.read(key: _tokenTypeKey);
+      final List<String?> storedValues = await Future.wait<String?>(
+        <Future<String?>>[
+          _storage.read(key: _accessTokenKey),
+          _storage.read(key: _tokenTypeKey),
+        ],
+      ).timeout(const Duration(seconds: 10));
+      storedToken = storedValues[0];
+      storedTokenType = storedValues[1];
+    } on TimeoutException {
+      // A temporary Android Keystore/Keychain stall is not evidence that the
+      // stored credentials are corrupt. Preserve them and show startup recovery
+      // instead of deleting a potentially valid authenticated session.
+      rethrow;
     } catch (error, stackTrace) {
       await SecureStorageRecovery.reportHandledFailure(
         scope: 'authentication token read',
@@ -60,8 +70,7 @@ class TokenService extends GetxService {
     final String normalizedTokenType = storedTokenType?.trim() ?? '';
 
     _accessToken = normalizedToken.isEmpty ? null : normalizedToken;
-    _tokenType =
-        normalizedTokenType.isEmpty ? 'Bearer' : normalizedTokenType;
+    _tokenType = normalizedTokenType.isEmpty ? 'Bearer' : normalizedTokenType;
 
     _isInitialized = true;
 
@@ -114,15 +123,9 @@ class TokenService extends GetxService {
 
     // Persist securely in parallel.
     await Future.wait<void>([
-      _storage.write(
-        key: _accessTokenKey,
-        value: normalizedToken,
-      ),
-      _storage.write(
-        key: _tokenTypeKey,
-        value: normalizedTokenType,
-      ),
-    ]);
+      _storage.write(key: _accessTokenKey, value: normalizedToken),
+      _storage.write(key: _tokenTypeKey, value: normalizedTokenType),
+    ]).timeout(const Duration(seconds: 10));
   }
 
   /// Existing code can keep using this method.
@@ -148,7 +151,7 @@ class TokenService extends GetxService {
     await Future.wait<void>([
       _storage.delete(key: _accessTokenKey),
       _storage.delete(key: _tokenTypeKey),
-    ]);
+    ]).timeout(const Duration(seconds: 10));
   }
 
   Future<void> clearTokens() async {
@@ -175,9 +178,7 @@ class TokenService extends GetxService {
       return false;
     }
 
-    return expiresAt.isAfter(
-      DateTime.now().add(_expiryTolerance),
-    );
+    return expiresAt.isAfter(DateTime.now().add(_expiryTolerance));
   }
 
   Future<void> _ensureInitialized() async {
@@ -199,9 +200,7 @@ class TokenService extends GetxService {
       final String normalizedPayload = base64Url.normalize(segments[1]);
 
       final dynamic decoded = jsonDecode(
-        utf8.decode(
-          base64Url.decode(normalizedPayload),
-        ),
+        utf8.decode(base64Url.decode(normalizedPayload)),
       );
 
       if (decoded is! Map) {

@@ -53,8 +53,13 @@ class RewardedAdsService extends GetxService {
   bool _showing = false;
   bool _isClosed = false;
   bool _mobileAdsReady = false;
+  Future<RewardedAdsService>? _initialization;
 
-  Future<RewardedAdsService> init() async {
+  Future<RewardedAdsService> init() {
+    return _initialization ??= _initializeInternal();
+  }
+
+  Future<RewardedAdsService> _initializeInternal() async {
     if (!MobileAdvertisingPolicy.enabled) return this;
 
     final MobileAdsConsentService? consent = _mobileAdsConsentService;
