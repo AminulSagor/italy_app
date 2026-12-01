@@ -1575,6 +1575,16 @@ appTranslations = <String, Map<String, String>>{
     'course_lesson': 'Course Lesson',
     'course_progress': 'Course Progress',
     'course_purchase': 'Course Purchase',
+    'coupon_applied': '@code applied',
+    'coupon_code': 'Coupon code',
+    'coupon_code_invalid': 'Coupon code is invalid.',
+    'coupon_remove_failed': 'Could not remove the coupon.',
+    'discounted_app_store_product_unavailable':
+        'The discounted App Store product is unavailable.',
+    'enter_coupon_code': 'Enter a coupon code',
+    'regular_app_store_product_unavailable':
+        'The regular App Store product is unavailable.',
+    'remove_coupon': 'Remove',
     'course_purchase_order_id_is_missing':
         'Course Purchase Order ID is Missing',
     'course_unlocked': 'Course Unlocked',
@@ -3749,6 +3759,16 @@ appTranslations = <String, Map<String, String>>{
     'course_lesson': 'কোর্স পাঠ',
     'course_progress': 'কোর্সের অগ্রগতি',
     'course_purchase': 'কোর্স ক্রয়',
+    'coupon_applied': '@code প্রয়োগ করা হয়েছে',
+    'coupon_code': 'কুপন কোড',
+    'coupon_code_invalid': 'কুপন কোডটি সঠিক নয়।',
+    'coupon_remove_failed': 'কুপনটি সরানো যায়নি।',
+    'discounted_app_store_product_unavailable':
+        'ছাড়ের App Store পণ্যটি পাওয়া যাচ্ছে না।',
+    'enter_coupon_code': 'কুপন কোড লিখুন',
+    'regular_app_store_product_unavailable':
+        'নিয়মিত App Store পণ্যটি পাওয়া যাচ্ছে না।',
+    'remove_coupon': 'সরান',
     'course_purchase_order_id_is_missing':
         'কোর্স ক্রয়ের অর্ডার আইডি অনুপস্থিত',
     'course_unlocked': 'কোর্স আনলক হয়েছে',
@@ -6939,6 +6959,16 @@ appTranslations = <String, Map<String, String>>{
     'course_lesson': 'Lezione del corso',
     'course_progress': 'Avanzamento del corso',
     'course_purchase': 'Acquisto del corso',
+    'coupon_applied': '@code applicato',
+    'coupon_code': 'Codice coupon',
+    'coupon_code_invalid': 'Il codice coupon non è valido.',
+    'coupon_remove_failed': 'Impossibile rimuovere il coupon.',
+    'discounted_app_store_product_unavailable':
+        'Il prodotto App Store scontato non è disponibile.',
+    'enter_coupon_code': 'Inserisci un codice coupon',
+    'regular_app_store_product_unavailable':
+        'Il prodotto App Store normale non è disponibile.',
+    'remove_coupon': 'Rimuovi',
     'course_purchase_order_id_is_missing':
         'Manca l’ID ordine dell’acquisto del corso',
     'course_unlocked': 'Corso sbloccato',

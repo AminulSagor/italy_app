@@ -47,6 +47,12 @@ flutter_ios_podfile_setup
 target 'Runner' do
   use_frameworks!
 
+  # screen_protector 1.5.x still pins the problematic native 1.5.1 pod.
+  # Native 1.5.2 is not published in the CocoaPods trunk, so source it from
+  # the official release tag. This override is iOS-only.
+  pod 'ScreenProtectorKit',
+      :podspec => './ScreenProtectorKit-1.5.2.podspec'
+
   flutter_install_all_ios_pods(
     File.dirname(File.realpath(__FILE__)),
   )
@@ -57,11 +63,51 @@ target 'Runner' do
 end
 
 post_install do |installer|
+  # ScreenProtectorKit 1.5.2 uses UIKit actor-isolated properties in key paths,
+  # which Swift 6 rejects. Equivalent closures preserve behavior and compile
+  # under current Xcode. Reapply after every CocoaPods installation because
+  # Pods is generated and not committed.
+  screen_protector_source = File.join(
+    installer.sandbox.root.to_s,
+    'ScreenProtectorKit',
+    'Sources',
+    'ScreenProtectorKit',
+    'ScreenProtectorKit.swift',
+  )
+
+  if File.exist?(screen_protector_source)
+    File.chmod(0o644, screen_protector_source)
+    source = File.read(screen_protector_source)
+    replacements = {
+      'activeWindows.first(where: \.isKeyWindow)' =>
+        'activeWindows.first(where: { $0.isKeyWindow })',
+      '.flatMap(\.windows)' => '.flatMap { $0.windows }',
+    }
+
+    replacements.each do |original, replacement|
+      next if source.include?(replacement)
+
+      unless source.include?(original)
+        raise "ScreenProtectorKit 1.5.2 patch target not found: #{original}"
+      end
+
+      source.sub!(original, replacement)
+    end
+
+    File.write(screen_protector_source, source)
+  end
+
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
 
     target.build_configurations.each do |config|
       config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+
+      # The 1.5.2 sources are not strict-concurrency safe despite advertising
+      # Swift 6 support. Keep this override limited to the affected iOS pod.
+      if target.name == 'ScreenProtectorKit'
+        config.build_settings['SWIFT_VERSION'] = '5.9'
+      end
 
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
         '$(inherited)',

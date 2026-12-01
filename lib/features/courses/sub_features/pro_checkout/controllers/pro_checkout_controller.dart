@@ -67,6 +67,10 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
   final Rxn<ProPurchaseResultModel> purchaseResult =
       Rxn<ProPurchaseResultModel>();
   final RxString billingError = ''.obs;
+  final RxBool isApplyingCoupon = false.obs;
+  final RxString couponError = ''.obs;
+  final RxString appliedCouponCode = ''.obs;
+  final TextEditingController couponController = TextEditingController();
 
   StreamSubscription<PurchaseDetails>? _purchaseSubscription;
   Completer<ProPurchaseOutcome>? _activePurchaseCompleter;
@@ -142,6 +146,7 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<bool> _prepareGooglePlayProduct(ProOrderModel currentOrder) async {
+    final ProOrderModel? previousOrder = order.value;
     isPreparingGooglePlay.value = true;
     billingError.value = '';
     try {
@@ -161,14 +166,28 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
       } else {
         selectedCurrency.value = ProCurrency.eur;
       }
-      if (localizedPrice.isNotEmpty) {
+      if (currentOrder.storeProduct.offerType == 'offer_code') {
+        order.value = currentOrder;
+      } else if (localizedPrice.isNotEmpty) {
+        final String previousLocalizedPrice =
+            selectedCurrency.value == ProCurrency.bdt
+            ? previousOrder?.plan.bdtPrice ?? ''
+            : previousOrder?.plan.eurPrice ?? '';
+        final String oldPrice =
+            currentOrder.couponCode.isNotEmpty &&
+                previousOrder?.couponCode.isEmpty == true &&
+                previousLocalizedPrice.isNotEmpty
+            ? previousLocalizedPrice
+            : localizedPrice;
         order.value = currentOrder.copyWith(
           plan: currentOrder.plan.copyWith(
             eurPrice: localizedPrice,
-            eurOldPrice: localizedPrice,
+            eurOldPrice: oldPrice,
             bdtPrice: localizedPrice,
-            bdtOldPrice: localizedPrice,
-            discountLabel: _storeName.toUpperCase(),
+            bdtOldPrice: oldPrice,
+            discountLabel: currentOrder.couponCode.isEmpty
+                ? _storeName.toUpperCase()
+                : currentOrder.couponCode,
           ),
         );
       } else {
@@ -177,6 +196,101 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
       return true;
     } finally {
       isPreparingGooglePlay.value = false;
+    }
+  }
+
+  Future<void> applyCoupon() async {
+    if (!Platform.isIOS || isApplyingCoupon.value || isPurchasing.value) return;
+
+    final ProOrderModel? currentOrder = order.value;
+    final String couponCode = couponController.text.trim().toUpperCase();
+    if (currentOrder == null || couponCode.isEmpty) {
+      couponError.value = 'enter_coupon_code'.tr;
+      return;
+    }
+
+    isApplyingCoupon.value = true;
+    couponError.value = '';
+    billingError.value = '';
+    try {
+      final ApiResult<ProOrderModel> result =
+          await ApiErrorHandler.call<ProOrderModel>(
+            () => _proCheckoutApiService.fetchOrderSummary(
+              courseId: courseId,
+              fallbackCourseName: courseName,
+              lessonCount: lessonCount,
+              providerProductId: currentOrder.selectedProviderProductId,
+              couponCode: couponCode,
+            ),
+            showError: false,
+            errorTitle: 'course_purchase'.tr,
+          );
+
+      final ProOrderModel? discountedOrder = result.data;
+      if (!result.isSuccess || discountedOrder == null) {
+        couponError.value = result.error ?? 'coupon_code_invalid'.tr;
+        return;
+      }
+
+      final bool ready = await _prepareGooglePlayProduct(discountedOrder);
+      if (!ready) {
+        final String error = _billingService.lastError.value.isEmpty
+            ? 'discounted_app_store_product_unavailable'.tr
+            : _billingService.lastError.value;
+        await _prepareGooglePlayProduct(currentOrder);
+        couponError.value = error;
+        return;
+      }
+
+      couponController.text = discountedOrder.couponCode;
+      appliedCouponCode.value = discountedOrder.couponCode;
+    } finally {
+      isApplyingCoupon.value = false;
+    }
+  }
+
+  Future<void> removeCoupon() async {
+    if (!Platform.isIOS || isApplyingCoupon.value || isPurchasing.value) return;
+
+    final ProOrderModel? currentOrder = order.value;
+    if (currentOrder == null) return;
+
+    isApplyingCoupon.value = true;
+    couponError.value = '';
+    billingError.value = '';
+    try {
+      final ApiResult<ProOrderModel> result =
+          await ApiErrorHandler.call<ProOrderModel>(
+            () => _proCheckoutApiService.fetchOrderSummary(
+              courseId: courseId,
+              fallbackCourseName: courseName,
+              lessonCount: lessonCount,
+              providerProductId: currentOrder.selectedProviderProductId,
+            ),
+            showError: false,
+            errorTitle: 'course_purchase'.tr,
+          );
+
+      final ProOrderModel? regularOrder = result.data;
+      if (!result.isSuccess || regularOrder == null) {
+        couponError.value = result.error ?? 'coupon_remove_failed'.tr;
+        return;
+      }
+
+      final bool ready = await _prepareGooglePlayProduct(regularOrder);
+      if (!ready) {
+        final String error = _billingService.lastError.value.isEmpty
+            ? 'regular_app_store_product_unavailable'.tr
+            : _billingService.lastError.value;
+        await _prepareGooglePlayProduct(currentOrder);
+        couponError.value = error;
+        return;
+      }
+
+      couponController.clear();
+      appliedCouponCode.value = '';
+    } finally {
+      isApplyingCoupon.value = false;
     }
   }
 
@@ -213,6 +327,9 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
     // Course promotional offers do not yet carry the StoreKit signature
     // required to purchase the offer. Never present a regular price as if it
     // were the configured offer price.
+    if (order.value?.storeProduct.offerType == 'offer_code') {
+      return order.value?.plan.priceLabel(selectedCurrency.value) ?? '';
+    }
     if (order.value?.storeProduct.offerId.trim().isNotEmpty == true) return '';
     return _billingService.localizedPrice.trim();
   }
@@ -341,6 +458,9 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
             errorTitle: 'course_purchase'.tr,
           );
       if (result.isSuccess && result.data != null) {
+        couponError.value = '';
+        couponController.clear();
+        appliedCouponCode.value = '';
         await _prepareGooglePlayProduct(result.data!);
       }
     } finally {
@@ -698,6 +818,14 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
                     courseName: courseName,
                     lessonCount: lessonCount,
                   )
+                : pending.offerType == 'offer_code'
+                ? _proCheckoutApiService.redeemAppStoreOfferCode(
+                    pending: pending,
+                    signedTransactionInfo: token,
+                    transactionId: _transactionId(purchase),
+                    courseName: courseName,
+                    lessonCount: lessonCount,
+                  )
                 : _proCheckoutApiService.verifyAppStorePurchase(
                     pending: pending,
                     signedTransactionInfo: token,
@@ -999,6 +1127,7 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
   @override
   void onClose() {
     WidgetsBinding.instance.removeObserver(this);
+    couponController.dispose();
 
     final StreamSubscription<PurchaseDetails>? subscription =
         _purchaseSubscription;

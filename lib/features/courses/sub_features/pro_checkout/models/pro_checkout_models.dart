@@ -20,6 +20,7 @@ class ProStoreProductModel {
     required this.durationDays,
     required this.basePlanId,
     required this.offerId,
+    required this.offerType,
     required this.isActive,
   });
 
@@ -31,6 +32,7 @@ class ProStoreProductModel {
   final int? durationDays;
   final String basePlanId;
   final String offerId;
+  final String offerType;
   final bool isActive;
 
   factory ProStoreProductModel.fromJson(Map<String, dynamic> json) {
@@ -48,6 +50,7 @@ class ProStoreProductModel {
           : _intValue(json['durationDays']),
       basePlanId: _stringValue(json['basePlanId']),
       offerId: _stringValue(json['offerId']),
+      offerType: _stringValue(json['offerType']),
       isActive: _boolValue(json['isActive'], fallback: true),
     );
   }
@@ -61,6 +64,7 @@ class ProStoreProductModel {
     'durationDays': durationDays,
     'basePlanId': basePlanId,
     'offerId': offerId,
+    'offerType': offerType,
     'isActive': isActive,
   };
 }
@@ -175,6 +179,7 @@ class ProOrderModel {
     required this.storeProduct,
     required this.selectedProviderProductId,
     required this.purchaseOptions,
+    required this.couponCode,
   });
 
   final String courseId;
@@ -189,6 +194,7 @@ class ProOrderModel {
   final ProStoreProductModel storeProduct;
   final String selectedProviderProductId;
   final List<ProStoreProductModel> purchaseOptions;
+  final String couponCode;
 
   factory ProOrderModel.fromJson(Map<String, dynamic> json) {
     final List<dynamic> rawFeatures = json['features'] is List
@@ -240,6 +246,7 @@ class ProOrderModel {
                 ProStoreProductModel.fromJson(Map<String, dynamic>.from(item)),
           )
           .toList(growable: false),
+      couponCode: _stringValue(json['couponCode']).toUpperCase(),
     );
   }
 
@@ -248,6 +255,7 @@ class ProOrderModel {
     ProStoreProductModel? storeProduct,
     String? selectedProviderProductId,
     List<ProStoreProductModel>? purchaseOptions,
+    String? couponCode,
   }) {
     return ProOrderModel(
       courseId: courseId,
@@ -263,6 +271,7 @@ class ProOrderModel {
       selectedProviderProductId:
           selectedProviderProductId ?? this.selectedProviderProductId,
       purchaseOptions: purchaseOptions ?? this.purchaseOptions,
+      couponCode: couponCode ?? this.couponCode,
     );
   }
 }
@@ -276,6 +285,7 @@ class ProPendingGooglePlayPurchaseModel {
     required this.productId,
     required this.provider,
     required this.providerProductId,
+    required this.offerType,
     required this.obfuscatedAccountId,
     required this.createdAt,
   });
@@ -287,6 +297,7 @@ class ProPendingGooglePlayPurchaseModel {
   final String productId;
   final String provider;
   final String providerProductId;
+  final String offerType;
   final String obfuscatedAccountId;
   final DateTime createdAt;
 
@@ -301,6 +312,7 @@ class ProPendingGooglePlayPurchaseModel {
       productId: _stringValue(json['productId']),
       provider: _stringValue(json['provider'], fallback: 'google_play'),
       providerProductId: _stringValue(json['providerProductId']),
+      offerType: _stringValue(json['offerType']),
       obfuscatedAccountId: _stringValue(json['obfuscatedAccountId']),
       createdAt:
           DateTime.tryParse(_stringValue(json['createdAt']))?.toLocal() ??
@@ -316,6 +328,7 @@ class ProPendingGooglePlayPurchaseModel {
     'productId': productId,
     'provider': provider,
     'providerProductId': providerProductId,
+    'offerType': offerType,
     'obfuscatedAccountId': obfuscatedAccountId,
     'createdAt': createdAt.toUtc().toIso8601String(),
   };
@@ -328,6 +341,7 @@ class ProPendingGooglePlayPurchaseModel {
     String? productId,
     String? provider,
     String? providerProductId,
+    String? offerType,
     String? obfuscatedAccountId,
     DateTime? createdAt,
   }) {
@@ -339,6 +353,7 @@ class ProPendingGooglePlayPurchaseModel {
       productId: productId ?? this.productId,
       provider: provider ?? this.provider,
       providerProductId: providerProductId ?? this.providerProductId,
+      offerType: offerType ?? this.offerType,
       obfuscatedAccountId: obfuscatedAccountId ?? this.obfuscatedAccountId,
       createdAt: createdAt ?? this.createdAt,
     );

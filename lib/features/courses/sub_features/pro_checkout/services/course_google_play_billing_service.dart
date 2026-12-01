@@ -245,6 +245,13 @@ class CourseGooglePlayBillingService extends GetxService {
     await savePendingPurchase(pendingPurchase);
 
     try {
+      if (Platform.isIOS && pendingPurchase.offerType == 'offer_code') {
+        final InAppPurchaseStoreKitPlatformAddition addition = _inAppPurchase
+            .getPlatformAddition<InAppPurchaseStoreKitPlatformAddition>();
+        await addition.presentCodeRedemptionSheet();
+        return true;
+      }
+
       final PurchaseParam purchaseParam = Platform.isAndroid
           ? GooglePlayPurchaseParam(
               productDetails: _productDetails!,
@@ -431,6 +438,30 @@ class CourseGooglePlayBillingService extends GetxService {
       );
       return null;
     }
+  }
+
+  Future<List<PurchaseDetails>> queryUnfinishedAppStorePurchases() async {
+    if (!Platform.isIOS) return const <PurchaseDetails>[];
+
+    await initialize();
+    final List<SK2Transaction> transactions =
+        await SK2Transaction.unfinishedTransactions();
+    return transactions
+        .map(
+          (SK2Transaction transaction) => SK2PurchaseDetails(
+            productID: transaction.productId,
+            purchaseID: transaction.id,
+            verificationData: PurchaseVerificationData(
+              localVerificationData: transaction.jsonRepresentation ?? '',
+              serverVerificationData: transaction.receiptData ?? '',
+              source: 'app_store',
+            ),
+            transactionDate: transaction.purchaseDate,
+            status: PurchaseStatus.purchased,
+            appAccountToken: transaction.appAccountToken,
+          ),
+        )
+        .toList(growable: false);
   }
 
   Future<void> finishVerifiedPurchase(PurchaseDetails purchase) async {

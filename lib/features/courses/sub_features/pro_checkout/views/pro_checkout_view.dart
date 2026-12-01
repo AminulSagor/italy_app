@@ -68,6 +68,118 @@ class ProCheckoutView extends GetView<ProCheckoutController> {
                     ),
                   ),
                 ),
+                if (Platform.isIOS) ...<Widget>[
+                  SizedBox(height: 24.h),
+                  Text(
+                    'coupon_code'.tr,
+                    style: TextStyle(
+                      fontSize: AppFont.font14.sp,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.homePrimaryText,
+                    ),
+                  ),
+                  SizedBox(height: 10.h),
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: controller.couponController,
+                          enabled:
+                              !controller.isApplyingCoupon.value &&
+                              controller.appliedCouponCode.value.isEmpty,
+                          textCapitalization: TextCapitalization.characters,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          maxLength: 80,
+                          decoration: InputDecoration(
+                            counterText: '',
+                            hintText: 'enter_coupon_code'.tr,
+                            filled: true,
+                            fillColor: AppColors.white,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14.r),
+                              borderSide: const BorderSide(
+                                color: AppColors.modalBorderGrey,
+                              ),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14.r),
+                              borderSide: const BorderSide(
+                                color: AppColors.modalBorderGrey,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14.r),
+                              borderSide: const BorderSide(
+                                color: AppColors.primaryGreen,
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                          onSubmitted: (_) => controller.applyCoupon(),
+                        ),
+                      ),
+                      SizedBox(width: 10.w),
+                      SizedBox(
+                        height: 52.h,
+                        child: FilledButton(
+                          onPressed: controller.isApplyingCoupon.value
+                              ? null
+                              : controller.appliedCouponCode.value.isNotEmpty
+                              ? controller.removeCoupon
+                              : controller.applyCoupon,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primaryGreen,
+                            padding: EdgeInsets.symmetric(horizontal: 18.w),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14.r),
+                            ),
+                          ),
+                          child: controller.isApplyingCoupon.value
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.white,
+                                  ),
+                                )
+                              : Text(
+                                  controller.appliedCouponCode.value.isNotEmpty
+                                      ? 'remove_coupon'.tr
+                                      : 'apply'.tr,
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (controller
+                      .appliedCouponCode
+                      .value
+                      .isNotEmpty) ...<Widget>[
+                    SizedBox(height: 8.h),
+                    Text(
+                      'coupon_applied'.trParams(<String, String>{
+                        'code': controller.appliedCouponCode.value,
+                      }),
+                      style: TextStyle(
+                        color: AppColors.primaryGreen,
+                        fontSize: AppFont.font12.sp,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  if (controller.couponError.value.isNotEmpty) ...<Widget>[
+                    SizedBox(height: 8.h),
+                    Text(
+                      controller.couponError.value,
+                      style: TextStyle(
+                        color: AppColors.notificationRed,
+                        fontSize: AppFont.font12.sp,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ],
                 SizedBox(height: 30.h),
                 Padding(
                   padding: EdgeInsets.only(left: 12.w),
