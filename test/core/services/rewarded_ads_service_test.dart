@@ -131,6 +131,45 @@ void main() {
   });
 
   test(
+    'debug locally earned reward bypasses disabled production test endpoint',
+    () {
+      final Dio dio = mockDio((RequestOptions options) async {
+        throw StateError('No request expected: ${options.path}');
+      });
+      final RewardedAdsService service = RewardedAdsService(
+        dio: dio,
+        releaseModeOverride: false,
+      );
+
+      expect(
+        service.applyEarnedFallbackForTesting(
+          RewardedVerificationResult.rejected,
+          'session-1',
+        ),
+        RewardedVerificationResult.granted,
+      );
+    },
+  );
+
+  test('release build never accepts the local earned fallback', () {
+    final Dio dio = mockDio((RequestOptions options) async {
+      throw StateError('No request expected: ${options.path}');
+    });
+    final RewardedAdsService service = RewardedAdsService(
+      dio: dio,
+      releaseModeOverride: true,
+    );
+
+    expect(
+      service.applyEarnedFallbackForTesting(
+        RewardedVerificationResult.rejected,
+        'session-1',
+      ),
+      RewardedVerificationResult.rejected,
+    );
+  });
+
+  test(
     'release polling accepts a delayed SSV grant without another ad',
     () async {
       int polls = 0;

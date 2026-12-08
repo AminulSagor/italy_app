@@ -422,7 +422,7 @@ SPEC CHECKSUMS:
   proximity_screen_lock_ios: 62ed259009d1f9c131fb338bef55b73d9118bde0
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
   screen_protector: 15717ebf3df1eb34701b4a94f0d356772a0bb892
-  ScreenProtectorKit: ddd557e5afad95b9c7313e206d1b13fc07901ee6
+  ScreenProtectorKit: 39998d9cdd12be7b9ecb893aa6f3e1f13fc2fe9b
   shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
   sign_in_with_apple: 5e34677a4e74c5f42760f41b3bbe05343e84d171
   syncfusion_flutter_pdfviewer: 90dc48305d2e33d4aa20681d1e98ddeda891bc14

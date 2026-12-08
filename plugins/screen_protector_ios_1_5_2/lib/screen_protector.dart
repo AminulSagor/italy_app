@@ -8,6 +8,11 @@ class ScreenProtector {
 
   static void Function()? _onScreenshotListener;
   static void Function(bool)? _onScreenRecordListener;
+  static void Function(Map<String, dynamic>)? _onDiagnosticEventListener;
+
+  static void _installMethodCallHandler() {
+    _channel.setMethodCallHandler(_methodCallHandler);
+  }
 
   /// Add callback actions when screenshot or screen record events received,
   /// Supported for iOS only, do nothing when run on Android.
@@ -18,8 +23,60 @@ class ScreenProtector {
     _onScreenshotListener = screenshotListener;
     _onScreenRecordListener = screenRecordListener;
 
-    _channel.setMethodCallHandler(_methodCallHandler);
+    _installMethodCallHandler();
     await _channel.invokeMethod('addListener');
+  }
+
+  /// Configures the iOS-only Flutter root attachment strategy and diagnostics.
+  /// Other platforms ignore this method.
+  static Future<bool> configureIosRuntime({
+    required bool appAttachEnabled,
+    required bool diagnosticsEnabled,
+    required String diagnosticSessionId,
+  }) async {
+    _installMethodCallHandler();
+    final dynamic result = await _channel.invokeMethod(
+      'configureIosRuntime',
+      <String, dynamic>{
+        'appAttachEnabled': appAttachEnabled,
+        'diagnosticsEnabled': diagnosticsEnabled,
+        'diagnosticSessionId': diagnosticSessionId,
+      },
+    );
+    return result == true;
+  }
+
+  /// Captures scene, window, controller, and Flutter-root state on iOS.
+  /// Used only for diagnosing rendering failures around native full-screen UI.
+  static Future<void> captureIosRenderingSnapshot(String trigger) async {
+    await _channel.invokeMethod(
+      'captureIosRenderingSnapshot',
+      <String, dynamic>{'trigger': trigger},
+    );
+  }
+
+  /// Temporarily removes iOS secure-view screenshot protection while native
+  /// full-screen UI owns the window.
+  static Future<bool> suspendIosScreenshotProtection() async {
+    final dynamic result = await _channel.invokeMethod(
+      'suspendIosScreenshotProtection',
+    );
+    return result == true;
+  }
+
+  /// Restores protection to the same Flutter root after native UI dismisses.
+  static Future<bool> resumeIosScreenshotProtection() async {
+    final dynamic result = await _channel.invokeMethod(
+      'resumeIosScreenshotProtection',
+    );
+    return result == true;
+  }
+
+  static void setDiagnosticEventListener(
+    void Function(Map<String, dynamic>)? listener,
+  ) {
+    _onDiagnosticEventListener = listener;
+    _installMethodCallHandler();
   }
 
   /// Remove listeners
@@ -46,6 +103,11 @@ class ScreenProtector {
           isCaptured != null &&
           isCaptured is bool) {
         _onScreenRecordListener!(isCaptured);
+      }
+    } else if (call.method == 'onDiagnosticEvent') {
+      final dynamic arguments = call.arguments;
+      if (arguments is Map && _onDiagnosticEventListener != null) {
+        _onDiagnosticEventListener!(Map<String, dynamic>.from(arguments));
       }
     }
   }

@@ -1,12 +1,112 @@
 import Flutter
 import UIKit
 
+/// Logs the UIKit/Flutter surface lifecycle without changing rendering state.
+/// Geometry is emitted only when it changes, keeping manual-test logs focused.
+final class DiagnosticFlutterViewController: FlutterViewController {
+  private var lastLoggedGeometry = ""
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    logSurface(event: "view_did_load", force: true)
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    logSurface(event: "view_will_appear", force: true)
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    logSurface(event: "view_did_appear", force: true)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    logSurface(event: "view_will_disappear", force: true)
+    super.viewWillDisappear(animated)
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    logSurface(event: "view_did_disappear", force: true)
+    super.viewDidDisappear(animated)
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    logSurface(event: "view_did_layout_subviews")
+  }
+
+  func logSurface(event: String, force: Bool = false) {
+    guard isViewLoaded else {
+      NSLog(
+        "[IOS_BLACK_SCREEN][flutter_controller] event=%@ controller_id=%@ view_loaded=false",
+        event,
+        objectIdentity(self)
+      )
+      return
+    }
+
+    let rootView = view!
+    let geometry = [
+      NSCoder.string(for: rootView.frame),
+      NSCoder.string(for: rootView.bounds),
+      NSCoder.string(for: rootView.layer.frame),
+      objectIdentity(rootView.window),
+      objectIdentity(rootView.superview),
+      String(rootView.isHidden),
+      String(describing: rootView.alpha),
+    ].joined(separator: "|")
+    guard force || geometry != lastLoggedGeometry else { return }
+    lastLoggedGeometry = geometry
+
+    NSLog(
+      "[IOS_BLACK_SCREEN][flutter_controller] event=%@ controller_id=%@ view_id=%@ window_id=%@ superview=%@ superview_id=%@ frame=%@ bounds=%@ layer_frame=%@ hidden=%@ alpha=%.3f attached=%@ subviews=%ld constraints=%ld presented=%@ presenting=%@",
+      event,
+      objectIdentity(self),
+      objectIdentity(rootView),
+      objectIdentity(rootView.window),
+      rootView.superview.map { String(describing: type(of: $0)) } ?? "none",
+      objectIdentity(rootView.superview),
+      NSCoder.string(for: rootView.frame),
+      NSCoder.string(for: rootView.bounds),
+      NSCoder.string(for: rootView.layer.frame),
+      String(rootView.isHidden),
+      Double(rootView.alpha),
+      String(rootView.window != nil),
+      rootView.subviews.count,
+      rootView.constraints.count,
+      presentedViewController.map { String(describing: type(of: $0)) } ?? "none",
+      presentingViewController.map { String(describing: type(of: $0)) } ?? "none"
+    )
+  }
+
+  private func objectIdentity(_ value: AnyObject?) -> String {
+    guard let value else { return "none" }
+    return String(describing: ObjectIdentifier(value))
+  }
+}
+
 class SceneDelegate: FlutterSceneDelegate {
+  private static let appAttachRequestNotification = Notification.Name(
+    "com.italirpothe.requestFlutterRootViewAttach"
+  )
+  private static let flutterRootViewDidAttachNotification = Notification.Name(
+    "com.italirpothe.flutterRootViewDidAttach"
+  )
+  private static let flutterRootControllerRepairRequestNotification = Notification.Name(
+    "com.italirpothe.requestFlutterRootControllerRepair"
+  )
+  private var appAttachRequestObserver: NSObjectProtocol?
+  private var flutterRootControllerRepairObserver: NSObjectProtocol?
+
   override func scene(
     _ scene: UIScene,
     willConnectTo session: UISceneSession,
     options connectionOptions: UIScene.ConnectionOptions
   ) {
+    installAppAttachRequestObserver()
+    installFlutterRootControllerRepairObserver()
+
     guard
       let windowScene = scene as? UIWindowScene,
       let appDelegate = UIApplication.shared.delegate as? AppDelegate
@@ -50,7 +150,7 @@ class SceneDelegate: FlutterSceneDelegate {
       return
     }
 
-    let flutterViewController = FlutterViewController(
+    let flutterViewController = DiagnosticFlutterViewController(
       engine: flutterEngine,
       nibName: nil,
       bundle: nil
@@ -70,6 +170,14 @@ class SceneDelegate: FlutterSceneDelegate {
   }
 
   override func sceneDidDisconnect(_ scene: UIScene) {
+    if let appAttachRequestObserver {
+      NotificationCenter.default.removeObserver(appAttachRequestObserver)
+      self.appAttachRequestObserver = nil
+    }
+    if let flutterRootControllerRepairObserver {
+      NotificationCenter.default.removeObserver(flutterRootControllerRepairObserver)
+      self.flutterRootControllerRepairObserver = nil
+    }
     if
       let appDelegate = UIApplication.shared.delegate as? AppDelegate,
       let flutterEngine = appDelegate.flutterEngine
@@ -79,5 +187,124 @@ class SceneDelegate: FlutterSceneDelegate {
       flutterEngine.viewController = nil
     }
     super.sceneDidDisconnect(scene)
+  }
+
+  private func installAppAttachRequestObserver() {
+    guard appAttachRequestObserver == nil else { return }
+    appAttachRequestObserver = NotificationCenter.default.addObserver(
+      forName: Self.appAttachRequestNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.publishFlutterRootViewAttachment()
+    }
+  }
+
+  private func installFlutterRootControllerRepairObserver() {
+    guard flutterRootControllerRepairObserver == nil else { return }
+    flutterRootControllerRepairObserver = NotificationCenter.default.addObserver(
+      forName: Self.flutterRootControllerRepairRequestNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] notification in
+      self?.repairFlutterRootController(notification)
+    }
+  }
+
+  /// A rewarded-ad presentation can leave the old FlutterView permanently at
+  /// zero size after ScreenProtectorKit has temporarily unwrapped it. Reusing
+  /// the running engine preserves Dart navigation and application state while
+  /// replacing only the damaged UIKit surface/controller pair.
+  private func repairFlutterRootController(_ notification: Notification) {
+    guard
+      let appWindow = window,
+      let appDelegate = UIApplication.shared.delegate as? AppDelegate,
+      let flutterEngine = appDelegate.flutterEngine,
+      appWindow.windowScene?.activationState != .unattached
+    else {
+      NSLog("[IOS_BLACK_SCREEN][scene_delegate] event=controller_repair status=unavailable")
+      return
+    }
+
+    let oldController = appWindow.rootViewController
+    let oldView = oldController?.viewIfLoaded
+    let reason = notification.userInfo?["reason"] as? String ?? "unknown"
+    NSLog(
+      "[IOS_BLACK_SCREEN][scene_delegate] event=controller_repair status=started reason=%@ old_controller=%@ old_controller_id=%@ old_view_id=%@ old_bounds=%@ window_bounds=%@",
+      reason,
+      oldController.map { String(describing: type(of: $0)) } ?? "none",
+      objectIdentity(oldController),
+      objectIdentity(oldView),
+      oldView.map { NSCoder.string(for: $0.bounds) } ?? "missing",
+      NSCoder.string(for: appWindow.bounds)
+    )
+
+    flutterEngine.viewController = nil
+    let replacementController = DiagnosticFlutterViewController(
+      engine: flutterEngine,
+      nibName: nil,
+      bundle: nil
+    )
+    replacementController.view.frame = appWindow.bounds
+    replacementController.view.autoresizingMask = [
+      .flexibleWidth,
+      .flexibleHeight,
+    ]
+    replacementController.view.isHidden = false
+    replacementController.view.alpha = 1
+
+    UIView.performWithoutAnimation {
+      appWindow.rootViewController = replacementController
+      appWindow.makeKeyAndVisible()
+      replacementController.view.setNeedsLayout()
+      replacementController.view.layoutIfNeeded()
+      appWindow.setNeedsLayout()
+      appWindow.layoutIfNeeded()
+    }
+
+    publishFlutterRootViewAttachment()
+    replacementController.logSurface(
+      event: "controller_repair_immediate",
+      force: true
+    )
+    for (delay, event) in [
+      (0.05, "controller_repair_after_50ms"),
+      (0.25, "controller_repair_after_250ms"),
+      (1.0, "controller_repair_after_1s"),
+    ] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        replacementController.logSurface(event: event, force: true)
+      }
+    }
+    NSLog(
+      "[IOS_BLACK_SCREEN][scene_delegate] event=controller_repair status=completed new_controller_id=%@ new_view_id=%@ new_bounds=%@ attached=%@ engine_controller_matches=%@",
+      objectIdentity(replacementController),
+      objectIdentity(replacementController.view),
+      NSCoder.string(for: replacementController.view.bounds),
+      String(replacementController.view.window === appWindow),
+      String(flutterEngine.viewController === replacementController)
+    )
+  }
+
+  private func objectIdentity(_ value: AnyObject?) -> String {
+    guard let value else { return "none" }
+    return String(describing: ObjectIdentifier(value))
+  }
+
+  private func publishFlutterRootViewAttachment() {
+    guard
+      let appWindow = window,
+      let flutterViewController = appWindow.rootViewController
+        as? FlutterViewController,
+      appWindow.windowScene?.activationState != .unattached
+    else {
+      return
+    }
+
+    NotificationCenter.default.post(
+      name: Self.flutterRootViewDidAttachNotification,
+      object: appWindow,
+      userInfo: ["rootView": flutterViewController.view as Any]
+    )
   }
 }

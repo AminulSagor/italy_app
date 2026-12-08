@@ -21,6 +21,7 @@ import '../services/current_user_summary_service.dart';
 import '../services/device_push_token_service.dart';
 import '../services/learning_activity_api_service.dart';
 import '../services/learning_activity_tracker_service.dart';
+import '../services/ios_runtime_configuration_service.dart';
 import '../services/notification_summary_service.dart';
 import '../services/otp_session_service.dart';
 import '../services/storage_service.dart';
@@ -78,6 +79,13 @@ class AppBootstrapController extends GetxController {
       );
     }
 
+    if (!Get.isRegistered<IosRuntimeConfigurationService>()) {
+      Get.put<IosRuntimeConfigurationService>(
+        IosRuntimeConfigurationService(apiClient: Get.find<ApiClient>()),
+        permanent: true,
+      );
+    }
+
     if (!Get.isRegistered<MobileAdsConsentService>()) {
       Get.put<MobileAdsConsentService>(
         MobileAdsConsentService(),
@@ -90,6 +98,8 @@ class AppBootstrapController extends GetxController {
         RewardedAdsService(
           apiClient: Get.find<ApiClient>(),
           mobileAdsConsentService: Get.find<MobileAdsConsentService>(),
+          iosRuntimeConfigurationService:
+              Get.find<IosRuntimeConfigurationService>(),
         ),
         permanent: true,
       );
@@ -323,6 +333,11 @@ class AppBootstrapController extends GetxController {
           storageService.isLoggedIn && hasStoredToken;
 
       if (hasValidLocalSession) {
+        unawaited(
+          Get.find<IosRuntimeConfigurationService>().refreshIfStale(
+            force: true,
+          ),
+        );
         await Get.find<OtpSessionService>().clear();
         /*
          * Preserve the existing terminated-app accepted-call behavior.

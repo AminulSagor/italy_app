@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -14,6 +15,7 @@ import '../models/chapter_detail_models.dart';
 import 'chapter_video_fullscreen_view.dart';
 import 'chapter_video_player_surface.dart';
 import '../../../../../core/models/rewarded_ads_models.dart';
+import '../../../../../core/services/ios_runtime_configuration_service.dart';
 import '../../../../../core/services/rewarded_ads/rewarded_ads_service.dart';
 
 class ChapterVideoCard extends StatefulWidget {
@@ -62,6 +64,11 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
   bool _initialRewardGatePassed = false;
   bool _thresholdRewardGatePassed = false;
   Future<bool>? _rewardGateFuture;
+
+  /// iOS: a full-screen rewarded ad plays its own video on top of the lesson.
+  /// After it closes, the existing player keeps playing audio but stops
+  /// rendering frames (black picture), so it is rebuilt before resuming.
+  bool _rebuildPlayerAfterAd = false;
   bool _isInitializing = false;
   bool _isChangingQuality = false;
   String? _errorMessage;
@@ -70,6 +77,12 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
   bool _playbackIntent = false;
   int _lastReportedPercent = 0;
   int _currentVideoPercent = 0;
+  String? _lastDiagnosticPlaybackState;
+
+  IosRuntimeConfigurationService? get _diagnostics =>
+      Get.isRegistered<IosRuntimeConfigurationService>()
+      ? Get.find<IosRuntimeConfigurationService>()
+      : null;
 
   @override
   void initState() {
@@ -152,6 +165,12 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _diagnostics?.recordDiagnostic(
+      'video_player',
+      'video_app_lifecycle_changed',
+      'observed',
+      attributes: <String, Object?>{'state': state.name},
+    );
     if (state == AppLifecycleState.resumed) {
       _recoveryCoordinator.handleAppResumed();
     }
@@ -180,6 +199,11 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
   }
 
   Future<void> _initializePlayer() async {
+    _diagnostics?.recordDiagnostic(
+      'video_player',
+      'video_initialization',
+      'started',
+    );
     if (mounted) {
       setState(() {
         _isInitializing = true;
@@ -222,12 +246,30 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
         requiresSignedAccess: access.requiresSignedCookies,
       );
 
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'video_initialization',
+        'success',
+        attributes: <String, Object?>{
+          'duration_ms': controller.value.duration.inMilliseconds,
+        },
+      );
+      _diagnostics?.recordFlutterFrame('video_surface_initialized');
+
       setState(() {
         _isInitializing = false;
         _errorMessage = null;
         _recoveryMessageNotifier.value = null;
       });
-    } catch (_) {
+    } catch (error) {
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'video_initialization',
+        'failure',
+        attributes: <String, Object?>{
+          'error_type': error.runtimeType.toString(),
+        },
+      );
       await controller?.dispose();
 
       if (!mounted) {
@@ -330,6 +372,29 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
 
     _recoveryCoordinator.updatePlaybackValue(controller.value);
 
+    final VideoPlayerValue diagnosticValue = controller.value;
+    final String diagnosticState = <String>[
+      diagnosticValue.isInitialized ? 'initialized' : 'uninitialized',
+      diagnosticValue.isPlaying ? 'playing' : 'not_playing',
+      diagnosticValue.isBuffering ? 'buffering' : 'not_buffering',
+      diagnosticValue.hasError ? 'error' : 'no_error',
+    ].join(':');
+    if (_lastDiagnosticPlaybackState != diagnosticState) {
+      _lastDiagnosticPlaybackState = diagnosticState;
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'video_playback_state_changed',
+        diagnosticValue.hasError ? 'failure' : 'observed',
+        attributes: <String, Object?>{
+          'initialized': diagnosticValue.isInitialized,
+          'playing': diagnosticValue.isPlaying,
+          'buffering': diagnosticValue.isBuffering,
+          'has_error': diagnosticValue.hasError,
+          'position_ms': diagnosticValue.position.inMilliseconds,
+        },
+      );
+    }
+
     if (!controller.value.isInitialized || controller.value.hasError) {
       return;
     }
@@ -401,6 +466,10 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
 
   Future<void> _play() async {
     if (!await _ensureRewardGatePassed()) return;
+    if (_rebuildPlayerAfterAd) {
+      _rebuildPlayerAfterAd = false;
+      await _rebuildPlayerAfterFullScreenAd();
+    }
     if (_videoController != null &&
         _videoController?.value.isInitialized != true &&
         _videoAccess != null) {
@@ -487,6 +556,14 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
     if (!mounted) return false;
 
     try {
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'rewarded_unlock_requested',
+        'started',
+        attributes: <String, Object?>{
+          'threshold_gate': isThresholdGate,
+        },
+      );
       final bool allowed = await rewardedAds.gate(
         RewardedPlacement.freeVideo,
         contextId: widget.detail.id,
@@ -501,10 +578,76 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
       );
       if (allowed) {
         _markRewardGatePassed(isThresholdGate: isThresholdGate);
+        if (Platform.isIOS) _rebuildPlayerAfterAd = true;
       }
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'rewarded_unlock_completed',
+        allowed ? 'success' : 'failure',
+        attributes: <String, Object?>{
+          'threshold_gate': isThresholdGate,
+        },
+      );
       return allowed;
-    } catch (_) {
+    } catch (error) {
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'rewarded_unlock_completed',
+        'failure',
+        attributes: <String, Object?>{
+          'error_type': error.runtimeType.toString(),
+        },
+      );
       return false;
+    }
+  }
+
+  /// Replaces the player with a fresh one at the same position and quality.
+  /// On failure the existing player is kept.
+  Future<void> _rebuildPlayerAfterFullScreenAd() async {
+    final VideoPlayerController? controller = _videoController;
+    if (!mounted ||
+        controller == null ||
+        !controller.value.isInitialized ||
+        _videoAccess == null) {
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'post_ad_player_rebuild',
+        'skipped',
+      );
+      return;
+    }
+    _diagnostics?.recordDiagnostic(
+      'video_player',
+      'post_ad_player_rebuild',
+      'started',
+    );
+    final bool rebuilt = await _recoveryCoordinator.runExclusive(() async {
+      ChapterVideoAccessModel? access = _videoAccess;
+      if (access?.isExpiredOrNearExpiry == true) {
+        access = await widget.loadVideoAccess(forceRefresh: true);
+      }
+      if (!mounted || access == null || !access.canPlay) {
+        return false;
+      }
+      return _replaceController(
+        access: access,
+        qualityLabel: _selectedQualityNotifier.value,
+      );
+    });
+    _diagnostics?.recordDiagnostic(
+      'video_player',
+      'post_ad_player_rebuild',
+      rebuilt ? 'success' : 'failure',
+    );
+    if (rebuilt) {
+      _diagnostics?.recordFlutterFrame(
+        'post_ad_video_surface_rebuilt',
+        attributes: <String, Object?>{
+          'initialized': _videoController?.value.isInitialized ?? false,
+          'playing': _videoController?.value.isPlaying ?? false,
+        },
+      );
     }
   }
 
@@ -578,8 +721,19 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
     required ChapterVideoAccessModel access,
     required String qualityLabel,
   }) async {
+    _diagnostics?.recordDiagnostic(
+      'video_player',
+      'video_controller_replacement',
+      'started',
+    );
     final VideoPlayerController? oldController = _videoController;
     if (oldController == null) {
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'video_controller_replacement',
+        'failure',
+        attributes: const <String, Object?>{'reason': 'missing_controller'},
+      );
       return false;
     }
     final ChapterVideoAccessModel? oldAccess = _videoAccess;
@@ -592,6 +746,12 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
     final String resolvedLabel = selectedQuality?.label ?? 'Auto';
     final String streamUrl = selectedQuality?.streamUrl ?? access.streamUrl;
     if (streamUrl.trim().isEmpty) {
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'video_controller_replacement',
+        'failure',
+        attributes: const <String, Object?>{'reason': 'missing_stream'},
+      );
       return false;
     }
 
@@ -617,14 +777,29 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
         await pendingController.seekTo(targetPosition);
       }
       await pendingController.setPlaybackSpeed(playbackSpeed);
-    } catch (_) {
+    } catch (error) {
       await pendingController?.dispose();
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'video_controller_replacement',
+        'failure',
+        attributes: <String, Object?>{
+          'reason': 'initialization_failed',
+          'error_type': error.runtimeType.toString(),
+        },
+      );
       return false;
     }
 
     final VideoPlayerController newController = pendingController;
     if (!mounted || !identical(_videoController, oldController)) {
       await newController.dispose();
+      _diagnostics?.recordDiagnostic(
+        'video_player',
+        'video_controller_replacement',
+        'skipped',
+        attributes: const <String, Object?>{'reason': 'stale_controller'},
+      );
       return false;
     }
 
@@ -698,6 +873,15 @@ class _ChapterVideoCardState extends State<ChapterVideoCard>
         _recoveryMessageNotifier.value = null;
       });
     }
+    _diagnostics?.recordDiagnostic(
+      'video_player',
+      'video_controller_replacement',
+      'success',
+      attributes: <String, Object?>{
+        'initialized': newController.value.isInitialized,
+        'playing': newController.value.isPlaying,
+      },
+    );
     return true;
   }
 

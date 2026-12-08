@@ -11,6 +11,7 @@ import '../../models/rewarded_ads_models.dart';
 import '../../widgets/ads/rewarded_ad_opt_in_dialog.dart';
 import '../../widgets/ads/rewarded_ad_progress_overlay.dart';
 import '../api_client.dart';
+import '../ios_runtime_configuration_service.dart';
 import '../mobile_ads/mobile_ads_consent_service.dart';
 
 class RewardedAdsService extends GetxService {
@@ -23,6 +24,7 @@ class RewardedAdsService extends GetxService {
     Future<void> Function(Duration duration)? delay,
     Future<RewardedAd?> Function()? adLoader,
     MobileAdsConsentService? mobileAdsConsentService,
+    IosRuntimeConfigurationService? iosRuntimeConfigurationService,
   }) : assert(apiClient != null || dio != null),
        _dio = dio ?? apiClient!.dio,
        _releaseMode = releaseModeOverride ?? kReleaseMode,
@@ -30,13 +32,16 @@ class RewardedAdsService extends GetxService {
        _adLoaderOverride = adLoader,
        // Keep the public constructor parameter name stable for bindings/tests.
        // ignore: prefer_initializing_formals
-       _mobileAdsConsentService = mobileAdsConsentService;
+       _mobileAdsConsentService = mobileAdsConsentService,
+       // ignore: prefer_initializing_formals
+       _iosRuntimeConfigurationService = iosRuntimeConfigurationService;
 
   final Dio _dio;
   final bool _releaseMode;
   final Future<void> Function(Duration duration) _delay;
   final Future<RewardedAd?> Function()? _adLoaderOverride;
   final MobileAdsConsentService? _mobileAdsConsentService;
+  final IosRuntimeConfigurationService? _iosRuntimeConfigurationService;
   final Rxn<RewardedAdsConfiguration> configuration =
       Rxn<RewardedAdsConfiguration>();
   final Rx<RewardedGateFailure> lastGateFailure = RewardedGateFailure.none.obs;
@@ -78,6 +83,7 @@ class RewardedAdsService extends GetxService {
   }
 
   Future<RewardedAdsConfiguration?> refreshConfiguration() async {
+    unawaited(_iosRuntimeConfigurationService?.refreshIfStale());
     try {
       final response = await _dio.get<Map<String, dynamic>>(
         '/rewarded-ads/config',
@@ -119,13 +125,32 @@ class RewardedAdsService extends GetxService {
   }) async {
     if (_gateInFlight) return false;
     _gateInFlight = true;
+    _iosRuntimeConfigurationService?.recordDiagnostic(
+      'rewarded_ad',
+      'reward_gate_requested',
+      'started',
+      attributes: <String, Object?>{
+        'placement': placement.apiValue,
+        'gate_stage': gateStage?.apiValue,
+      },
+    );
     try {
-      return await _gateInternal(
+      final bool allowed = await _gateInternal(
         placement,
         contextId: contextId,
         gateStage: gateStage,
         rewardDescription: rewardDescription,
       );
+      _iosRuntimeConfigurationService?.recordDiagnostic(
+        'rewarded_ad',
+        'reward_gate_completed',
+        allowed ? 'success' : 'failure',
+        attributes: <String, Object?>{
+          'placement': placement.apiValue,
+          'failure_reason': allowed ? 'none' : lastGateFailure.value.name,
+        },
+      );
+      return allowed;
     } finally {
       _gateInFlight = false;
     }
@@ -213,6 +238,23 @@ class RewardedAdsService extends GetxService {
 
   Future<bool> _show(String sessionId, String ssvUserId) async {
     _showing = true;
+    bool unsafeTransitionStarted = false;
+    bool protectionSuspended = false;
+    Future<void>? protectionRestoreFuture;
+
+    Future<void> restoreProtectionOnce() {
+      final Future<void>? activeRestore = protectionRestoreFuture;
+      if (activeRestore != null) return activeRestore;
+      if (!protectionSuspended) return Future<void>.value();
+      protectionSuspended = false;
+      final Future<void> restore =
+          _iosRuntimeConfigurationService
+              ?.resumeScreenshotProtectionAfterNativeOverlay() ??
+          Future<void>.value();
+      protectionRestoreFuture = restore;
+      return restore;
+    }
+
     try {
       final bool wasReady = _hasFreshCachedRewardedAd;
       final RewardedAdProgressOverlay? loadingOverlay = wasReady
@@ -270,6 +312,7 @@ class RewardedAdsService extends GetxService {
           if (earned) {
             await earnedNotification;
             result = await _confirmRewardWithProgress(sessionId);
+            result = _applyDebugEarnedFallback(result, sessionId);
           } else if (_releaseMode) {
             result = await _pollSessionWithProgress(sessionId);
           } else {
@@ -307,14 +350,41 @@ class RewardedAdsService extends GetxService {
 
       ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
         onAdShowedFullScreenContent: (_) {
+          _iosRuntimeConfigurationService?.recordDiagnostic(
+            'rewarded_ad',
+            'ad_showed_full_screen',
+            'success',
+          );
+          _iosRuntimeConfigurationService?.recordRenderingSnapshots(
+            'rewarded_ad_showed',
+          );
           unawaited(_notifyLifecycle(sessionId, 'shown'));
         },
         onAdDismissedFullScreenContent: (ad) {
+          _iosRuntimeConfigurationService?.recordDiagnostic(
+            'rewarded_ad',
+            'ad_dismissed_full_screen',
+            'observed',
+          );
+          _iosRuntimeConfigurationService?.recordFlutterFrame(
+            'rewarded_ad_dismissal_callback_frame',
+          );
+          _iosRuntimeConfigurationService?.recordRenderingSnapshots(
+            'rewarded_ad_dismissed',
+          );
+          unawaited(restoreProtectionOnce());
           unawaited(settleAfterDismissal(ad));
         },
-        onAdFailedToShowFullScreenContent: (ad, _) {
+        onAdFailedToShowFullScreenContent: (ad, error) {
+          _iosRuntimeConfigurationService?.recordDiagnostic(
+            'rewarded_ad',
+            'ad_failed_to_show_full_screen',
+            'failure',
+            attributes: <String, Object?>{'error_code': error.code},
+          );
           if (settlementStarted) return;
           settlementStarted = true;
+          unawaited(restoreProtectionOnce());
           disposeAdOnce(ad);
           lastGateFailure.value = RewardedGateFailure.adUnavailable;
           _showAdUnavailableMessage();
@@ -323,16 +393,69 @@ class RewardedAdsService extends GetxService {
             if (!completer.isCompleted) completer.complete(false);
           }());
         },
+        onAdClicked: (_) {
+          _iosRuntimeConfigurationService?.recordDiagnostic(
+            'rewarded_ad',
+            'ad_clicked',
+            'observed',
+          );
+        },
       );
+      _iosRuntimeConfigurationService?.beginUnsafeRenderingTransition();
+      unsafeTransitionStarted = true;
+      _iosRuntimeConfigurationService?.recordDiagnostic(
+        'rewarded_ad',
+        'ad_show_requested',
+        'started',
+      );
+      _iosRuntimeConfigurationService?.recordRenderingSnapshots(
+        'rewarded_ad_before_show',
+      );
+      final IosRuntimeConfigurationService? iosRuntime =
+          _iosRuntimeConfigurationService;
+      if (iosRuntime != null) {
+        protectionSuspended = await iosRuntime
+            .suspendScreenshotProtectionForNativeOverlay();
+        if (!protectionSuspended) {
+          _iosRuntimeConfigurationService?.recordDiagnostic(
+            'rewarded_ad',
+            'ad_show_aborted_protection_suspension_failed',
+            'failure',
+          );
+          disposeAdOnce(ad);
+          lastGateFailure.value = RewardedGateFailure.adUnavailable;
+          await cancelSessionOnce();
+          _showAdUnavailableMessage();
+          return false;
+        }
+        // ScreenProtectorKit reparents FlutterView while unwrapping its secure
+        // container. Give UIKit time to finish that hierarchy transaction
+        // before Google Mobile Ads presents another full-screen controller.
+        await _delay(const Duration(milliseconds: 250));
+        iosRuntime.recordDiagnostic(
+          'rewarded_ad',
+          'protection_suspension_settled_before_ad',
+          'observed',
+          attributes: const <String, Object?>{'settle_delay_ms': 250},
+        );
+        iosRuntime.recordRenderingSnapshots(
+          'rewarded_ad_after_protection_suspension_settle',
+        );
+      }
       ad.show(
         onUserEarnedReward: (_, _) {
           if (earned) return;
           earned = true;
+          _iosRuntimeConfigurationService?.recordDiagnostic(
+            'rewarded_ad',
+            'reward_callback_received',
+            'success',
+          );
           _locallyEarnedSessions.add(sessionId);
           earnedNotification = _notifyLifecycle(sessionId, 'earned');
         },
       );
-      return completer.future.timeout(
+      return await completer.future.timeout(
         const Duration(minutes: 5),
         onTimeout: () {
           lastGateFailure.value = RewardedGateFailure.verificationPending;
@@ -340,7 +463,22 @@ class RewardedAdsService extends GetxService {
         },
       );
     } finally {
+      await restoreProtectionOnce();
       _showing = false;
+      if (unsafeTransitionStarted) {
+        _iosRuntimeConfigurationService?.endUnsafeRenderingTransition();
+      }
+      _iosRuntimeConfigurationService?.recordDiagnostic(
+        'rewarded_ad',
+        'ad_flow_returned_to_flutter',
+        'observed',
+      );
+      _iosRuntimeConfigurationService?.recordFlutterFrame(
+        'first_frame_after_rewarded_ad',
+      );
+      _iosRuntimeConfigurationService?.recordRenderingSnapshots(
+        'rewarded_ad_flow_returned',
+      );
     }
   }
 
@@ -617,6 +755,35 @@ class RewardedAdsService extends GetxService {
     }
   }
 
+  RewardedVerificationResult _applyDebugEarnedFallback(
+    RewardedVerificationResult result,
+    String sessionId,
+  ) {
+    // Production keeps the backend/SSV result authoritative. A debug build can
+    // legitimately point at production, where the complete-test endpoint is
+    // disabled with 403. In that case, allow only the current locally observed
+    // Google earned callback so branch/simulator testing is not blocked.
+    if (_releaseMode ||
+        result == RewardedVerificationResult.granted ||
+        !_locallyEarnedSessions.contains(sessionId)) {
+      return result;
+    }
+    _iosRuntimeConfigurationService?.recordDiagnostic(
+      'rewarded_ad',
+      'debug_local_earned_fallback',
+      'success',
+      attributes: <String, Object?>{
+        'server_result': result.name,
+        'release_mode': false,
+      },
+    );
+    debugPrint(
+      'Debug rewarded fallback accepted the local Google earned callback '
+      'after server result=${result.name}.',
+    );
+    return RewardedVerificationResult.granted;
+  }
+
   Future<void> _notifyLifecycle(String sessionId, String event) async {
     try {
       await _dio.post<void>('/rewarded-ads/sessions/$sessionId/$event');
@@ -653,4 +820,13 @@ class RewardedAdsService extends GetxService {
     String sessionId, {
     int attempts = 1,
   }) => _pollSession(sessionId, attempts: attempts);
+
+  @visibleForTesting
+  RewardedVerificationResult applyEarnedFallbackForTesting(
+    RewardedVerificationResult result,
+    String sessionId,
+  ) {
+    _locallyEarnedSessions.add(sessionId);
+    return _applyDebugEarnedFallback(result, sessionId);
+  }
 }
