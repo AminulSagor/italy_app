@@ -75,7 +75,10 @@ class CallkitIncomingService {
 
         if (callId.isNotEmpty) {
           _processedDeclineCallIds.remove(callId);
-          await onIncoming(callId, extra);
+          await onIncoming(callId, <String, dynamic>{
+            ...extra,
+            'nameCaller': event.callKitParams.nameCaller,
+          });
         }
         return;
       }
