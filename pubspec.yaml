@@ -2,7 +2,7 @@ name: italir_pothe
 description: "Italir Pothe — an interactive platform for learning Italian."
 publish_to: "none"
 
-version: 1.1.0+34
+version: 1.1.0+35
 
 environment:
   sdk: ^3.12.0
