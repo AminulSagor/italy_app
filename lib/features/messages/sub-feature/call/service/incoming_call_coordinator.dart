@@ -269,12 +269,36 @@ class IncomingCallCoordinator extends GetxService with WidgetsBindingObserver {
     required Map<String, dynamic> callData,
   }) async {
     final String normalizedCallId = callId.trim();
-    if (normalizedCallId.isEmpty) {
+    if (normalizedCallId.isEmpty ||
+        _remotelyTerminatedIncomingCallIds.contains(normalizedCallId)) {
+      return;
+    }
+
+    String name = callData['callerName']?.toString().trim() ?? '';
+    if (name.isEmpty) {
+      name = callData['nameCaller']?.toString().trim() ?? '';
+    }
+    if (name.isEmpty &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      try {
+        final Map<String, dynamic> response = await _callSocketService.fetchCall(
+          callId: normalizedCallId,
+        );
+        name = _toMap(response['caller'])['fullName']?.toString().trim() ?? '';
+      } on CallSocketException {
+        // Keep the generic label if the caller's profile cannot be loaded.
+      }
+    }
+
+    if (_remotelyTerminatedIncomingCallIds.contains(normalizedCallId)) {
       return;
     }
 
     await _openIncomingCall(
-      _payloadFromNativeData(normalizedCallId, callData),
+      _payloadFromNativeData(normalizedCallId, <String, dynamic>{
+        ...callData,
+        'callerName': name.isEmpty ? 'Caller' : name,
+      }),
       showNativeRingtone: false,
     );
   }
@@ -308,7 +332,10 @@ class IncomingCallCoordinator extends GetxService with WidgetsBindingObserver {
 
       await openNativeIncomingCall(
         callId: callId,
-        callData: _toMap(incomingCall.extra),
+        callData: <String, dynamic>{
+          ..._toMap(incomingCall.extra),
+          'nameCaller': incomingCall.nameCaller,
+        },
       );
     } catch (_) {}
   }
