@@ -832,7 +832,7 @@ class CreateStoreOrderPayloadModel {
     required this.paymentProvider,
     required this.productId,
     required this.idempotencyKey,
-    required this.couponCode,
+    this.couponCode = '',
   });
 
   final String packageId;

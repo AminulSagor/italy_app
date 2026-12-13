@@ -10,7 +10,6 @@ void main() {
         'name': 'Ad-Free Yearly',
         'priceEur': '15.00',
         'billingModel': 'yearly',
-        'couponEnabled': false,
         'storeProduct': <String, dynamic>{
           'id': 'mapping-id',
           'provider': 'google_play',
@@ -25,9 +24,48 @@ void main() {
     expect(package.type, StorePackageType.adFree);
     expect(package.isSubscription, isTrue);
     expect(package.isYearly, isTrue);
-    expect(package.couponEnabled, isFalse);
     expect(package.storeProduct?.productId, 'ad_free');
     expect(package.storeProduct?.basePlanId, 'yearly');
     expect(package.entitlementSummary, '1 year without ads');
+  });
+
+  test('preserves Android coupon eligibility and discounted quote pricing', () {
+    final StorePackageModel package = StorePackageModel.fromJson(
+      <String, dynamic>{
+        'id': 'coupon-package',
+        'type': 'ai_bundle',
+        'name': 'Coupon package',
+        'couponEnabled': true,
+      },
+    );
+    final StoreQuotePricingModel pricing = StoreQuotePricingModel.fromJson(
+      <String, dynamic>{
+        'selectedCurrency': 'EUR',
+        'originalAmount': 10,
+        'couponCode': 'SAVE20',
+        'discountPercentage': 20,
+        'discountAmount': 2,
+        'payableAmount': 8,
+      },
+    );
+
+    expect(package.couponEnabled, isTrue);
+    expect(pricing.couponCode, 'SAVE20');
+    expect(pricing.discountPercentage, 20);
+    expect(pricing.discountAmount, 2);
+    expect(pricing.payableAmount, 8);
+  });
+
+  test('serializes a coupon into a store order payload', () {
+    const CreateStoreOrderPayloadModel payload = CreateStoreOrderPayloadModel(
+      packageId: 'coupon-package',
+      currency: RefillCurrency.eur,
+      paymentProvider: 'google_play',
+      productId: 'coupon-product',
+      idempotencyKey: 'request-id',
+      couponCode: 'SAVE20',
+    );
+
+    expect(payload.toJson()['couponCode'], 'SAVE20');
   });
 }

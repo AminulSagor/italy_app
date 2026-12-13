@@ -11,12 +11,57 @@ import '../../../../../core/themes/app_font.dart';
 import '../../../../../routes/routes.dart';
 import '../controllers/login_controller.dart';
 
-class LoginView extends StatelessWidget {
+class LoginView extends StatefulWidget {
   const LoginView({super.key});
 
   @override
+  State<LoginView> createState() => _LoginViewState();
+}
+
+class _LoginViewState extends State<LoginView> {
+  late final LoginController _controller;
+  late final TextEditingController _identifierController;
+  late final TextEditingController _passwordController;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = Get.find<LoginController>();
+    _identifierController = TextEditingController(
+      text: _controller.form.value.identifier,
+    );
+    _passwordController = TextEditingController(
+      text: _controller.form.value.password,
+    );
+    _identifierController.addListener(_onFormInputChanged);
+    _passwordController.addListener(_onFormInputChanged);
+  }
+
+  @override
+  void dispose() {
+    _identifierController.removeListener(_onFormInputChanged);
+    _passwordController.removeListener(_onFormInputChanged);
+    _identifierController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _onFormInputChanged() {
+    _controller.updateFormInput(
+      identifier: _identifierController.text,
+      password: _passwordController.text,
+    );
+  }
+
+  void _setLoginMode(String value) {
+    if (_controller.isClosed) return;
+    _controller.setLoginMode(value);
+    _identifierController.clear();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final LoginController controller = Get.find<LoginController>();
+    final LoginController controller = _controller;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -151,7 +196,7 @@ class LoginView extends StatelessWidget {
                                   ),
                                   SizedBox(height: 6.h),
                                   _buildInputField(
-                                    controller: controller.identifierController,
+                                    controller: _identifierController,
                                     prefix: isEmailMode
                                         ? Icons.alternate_email_rounded
                                         : Icons.phone_outlined,
@@ -179,7 +224,7 @@ class LoginView extends StatelessWidget {
                             SizedBox(height: 6.h),
                             Obx(
                               () => _buildInputField(
-                                controller: controller.passwordController,
+                                controller: _passwordController,
                                 prefix: Icons.lock_outline_rounded,
                                 hint: 'hint_password_mask'.tr,
                                 obscureText:
@@ -687,7 +732,7 @@ class LoginView extends StatelessWidget {
               child: _buildModeItem(
                 label: 'email'.tr,
                 isSelected: controller.form.value.selectedLoginMode == 'email',
-                onTap: () => controller.setLoginMode('email'),
+                onTap: () => _setLoginMode('email'),
                 compact: compact,
               ),
             ),
@@ -695,7 +740,7 @@ class LoginView extends StatelessWidget {
               child: _buildModeItem(
                 label: 'phone'.tr,
                 isSelected: controller.form.value.selectedLoginMode == 'phone',
-                onTap: () => controller.setLoginMode('phone'),
+                onTap: () => _setLoginMode('phone'),
                 compact: compact,
               ),
             ),

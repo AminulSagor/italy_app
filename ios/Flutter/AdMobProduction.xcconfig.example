@@ -1,3 +1,9 @@
 // Copy this file to AdMobProduction.xcconfig and provide the iOS AdMob app ID.
 // The real file is ignored and must be supplied by the release environment.
+//
+// Xcode Archive does not read AdMobProduction.dart-defines.json. Add the three
+// production `KEY=value` strings below as comma-separated Base64 values so the
+// Release/Profile schemes receive them without a Flutter CLI flag. Generate
+// each value with: printf '%s' 'KEY=value' | base64
 ADMOB_IOS_APP_ID=ca-app-pub-REPLACE_WITH_PRODUCTION_APP_ID
+DART_DEFINES=$(inherited),BASE64_ADMOB_REWARDED_IOS_ID,BASE64_ADMOB_BANNER_IOS_ID,BASE64_ADMOB_NATIVE_IOS_ID

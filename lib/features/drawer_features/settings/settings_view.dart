@@ -104,6 +104,12 @@ class SettingsView extends GetView<SettingsController> {
                         ],
                         const Divider(height: 1, indent: 62),
                         _LegalTile(
+                          icon: Icons.report_outlined,
+                          title: SettingsL10n.text('report_inappropriate_ad'),
+                          onTap: controller.reportInappropriateAd,
+                        ),
+                        const Divider(height: 1, indent: 62),
+                        _LegalTile(
                           icon: Icons.star_outline_rounded,
                           title: SettingsL10n.text('rate_app'),
                           onTap: controller.rateUs,

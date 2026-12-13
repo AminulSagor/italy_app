@@ -323,8 +323,10 @@ class ShopController extends GetxController {
   bool get isStorePaymentSelected =>
       selectedPaymentMethod.value == _platformPaymentMethod;
   bool get canChangeCurrency => !isStorePaymentSelected;
-  bool get canUseCoupon => activePackage.value?.couponEnabled ?? false;
-  bool get hasDiscount => isCouponApplied.value && discountAmount > 0;
+  bool get canUseCoupon =>
+      Platform.isAndroid && (activePackage.value?.couponEnabled ?? false);
+  bool get hasDiscount =>
+      Platform.isAndroid && isCouponApplied.value && discountAmount > 0;
   Future<void> selectCurrency(RefillCurrency currency) async {
     if (!canChangeCurrency || selectedCurrency.value == currency) return;
     selectedCurrency.value = currency;
@@ -332,49 +334,45 @@ class ShopController extends GetxController {
   }
 
   void onCouponChanged(String value) {
+    if (!Platform.isAndroid) return;
     couponCode.value = value.trim();
     checkoutError.value = '';
     if (isCouponApplied.value) isCouponApplied.value = false;
   }
 
   Future<void> applyCoupon() async {
-    if (!canUseCoupon) {
+    if (!Platform.isAndroid || !canUseCoupon) {
       Get.snackbar(
         'coupon_unavailable'.tr,
         'coupon_not_available_for_package'.tr,
       );
-
       return;
     }
 
     final String code = couponTextController.text.trim();
-
     if (code.isEmpty) {
       Get.snackbar('coupon_required'.tr, 'please_enter_a_coupon_code'.tr);
-
       return;
     }
 
     final bool loaded = await _loadQuote(coupon: code);
-
     if (loaded) {
       checkoutError.value = '';
       couponCode.value = code;
       couponTextController.text = code;
       isCouponApplied.value = true;
-
       FocusManager.instance.primaryFocus?.unfocus();
-    } else {
-      checkoutError.value = '';
-
-      Get.snackbar(
-        'invalid_coupon'.tr,
-        'coupon_invalid_for_item'.tr,
-        snackPosition: SnackPosition.TOP,
-        margin: const EdgeInsets.all(16),
-        duration: const Duration(seconds: 3),
-      );
+      return;
     }
+
+    checkoutError.value = '';
+    Get.snackbar(
+      'invalid_coupon'.tr,
+      'coupon_invalid_for_item'.tr,
+      snackPosition: SnackPosition.TOP,
+      margin: const EdgeInsets.all(16),
+      duration: const Duration(seconds: 3),
+    );
   }
 
   Future<void> clearCoupon() async {
@@ -776,6 +774,7 @@ class ShopController extends GetxController {
   Future<bool> _loadQuote({String coupon = ''}) async {
     final StorePackageModel? package = activePackage.value;
     if (package == null || isLoadingQuote.value) return false;
+    final String effectiveCoupon = Platform.isAndroid ? coupon.trim() : '';
     isLoadingQuote.value = true;
     try {
       final ApiResult<StoreQuoteResponseModel> result =
@@ -783,15 +782,12 @@ class ShopController extends GetxController {
             () => _apiService.getQuote(
               packageId: package.id,
               currency: selectedCurrency.value,
-              couponCode: coupon,
+              couponCode: effectiveCoupon,
             ),
-            showError: coupon.trim().isEmpty,
+            showError: effectiveCoupon.isEmpty,
           );
       if (!result.isSuccess || result.data == null) {
-        if (coupon.trim().isNotEmpty) {
-          checkoutError.value = '';
-        }
-
+        if (effectiveCoupon.isNotEmpty) checkoutError.value = '';
         return false;
       }
       checkoutError.value = '';
@@ -802,7 +798,7 @@ class ShopController extends GetxController {
             loadedQuote.storeProduct,
           ];
       await _billingService.prepareProducts(productsToPrepare);
-      _syncRegularStorePrice(package, coupon: coupon);
+      _syncRegularStorePrice(package, coupon: effectiveCoupon);
       quote.value = loadedQuote;
       balances.value = loadedQuote.balances;
       _syncUserSessionBalances(loadedQuote.balances);
@@ -830,8 +826,12 @@ class ShopController extends GetxController {
             package: package,
             storeProduct: currentQuote.storeProduct,
             currency: selectedCurrency.value,
-            couponCode: isCouponApplied.value ? couponCode.value : '',
-            replacesProductId: adFreeSubscriptionChange?.isUpgrade == true
+            couponCode: Platform.isAndroid && isCouponApplied.value
+                ? couponCode.value
+                : '',
+            replacesProductId:
+                Platform.isAndroid &&
+                    adFreeSubscriptionChange?.isUpgrade == true
                 ? adFreeSubscriptionChange!.currentProductId
                 : '',
           );
@@ -1051,12 +1051,10 @@ class ShopController extends GetxController {
   }) {
     final StoreProviderProductModel? regularProduct = package.storeProduct;
     if (regularProduct == null) return;
-
     final String localizedRegular =
         _billingService.localizedPrice(regularProduct) ?? '';
     if (localizedRegular.isEmpty) return;
-
-    if (coupon.trim().isEmpty ||
+    if (coupon.isEmpty ||
         _regularStorePriceText.isEmpty ||
         _regularStoreProductId != regularProduct.productId) {
       _regularStorePriceText = localizedRegular;
@@ -1073,7 +1071,6 @@ class ShopController extends GetxController {
     if (regular == null || discounted == null || regular <= discounted) {
       return null;
     }
-
     final double saving = regular - discounted;
     return '${_localizedPricePrefix(regularPriceText)}${saving.toStringAsFixed(2)}';
   }
@@ -1081,7 +1078,6 @@ class ShopController extends GetxController {
   double? _parseLocalizedAmount(String value) {
     String amount = value.replaceAll(RegExp(r'[^0-9,.-]'), '');
     if (amount.isEmpty) return null;
-
     final int lastComma = amount.lastIndexOf(',');
     final int lastDot = amount.lastIndexOf('.');
     if (lastComma > -1 && lastDot > -1) {
@@ -1095,7 +1091,6 @@ class ShopController extends GetxController {
           ? amount.replaceAll(',', '.')
           : amount.replaceAll(',', '');
     }
-
     return double.tryParse(amount);
   }
 

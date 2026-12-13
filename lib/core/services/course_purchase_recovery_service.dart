@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -25,6 +26,7 @@ class CoursePurchaseRecoveryService extends GetxService
     'GOOGLE_PLAY_ACCOUNT_IDENTIFIER_MISSING',
     'GOOGLE_PLAY_PURCHASE_LINKED_TO_ANOTHER_COURSE',
     'GOOGLE_PLAY_PURCHASE_NOT_RESTORABLE',
+    'APP_STORE_PURCHASE_LINKED_TO_ANOTHER_USER',
   };
 
   final CourseGooglePlayBillingService _billingService;
@@ -141,6 +143,21 @@ class CoursePurchaseRecoveryService extends GetxService
         .loadPendingPurchase();
 
     if (pending == null) {
+      if (Platform.isIOS) {
+        _isRecovering = true;
+        try {
+          await _recoverExternalAppStoreOfferCodes();
+        } catch (error, stackTrace) {
+          AppLogger.log(
+            'External App Store Offer Code recovery did not finish.',
+            name: 'CoursePurchaseRecoveryService',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        } finally {
+          _isRecovering = false;
+        }
+      }
       return;
     }
 
@@ -198,11 +215,20 @@ class CoursePurchaseRecoveryService extends GetxService
               transactionId: _transactionId(purchase),
             );
           } else {
-            await _apiService.verifyAppStorePurchaseForRecovery(
-              pending: pending,
-              signedTransactionInfo: purchaseToken,
-              transactionId: _transactionId(purchase),
-            );
+            if (pending.offerType == 'offer_code') {
+              await _apiService.redeemAppStoreOfferCodeForRecovery(
+                productId: pending.productId,
+                signedTransactionInfo: purchaseToken,
+                transactionId: _transactionId(purchase),
+                pendingOrderId: pending.orderId,
+              );
+            } else {
+              await _apiService.verifyAppStorePurchaseForRecovery(
+                pending: pending,
+                signedTransactionInfo: purchaseToken,
+                transactionId: _transactionId(purchase),
+              );
+            }
           }
 
           /*
@@ -256,6 +282,37 @@ class CoursePurchaseRecoveryService extends GetxService
       );
     } finally {
       _isRecovering = false;
+    }
+  }
+
+  Future<void> _recoverExternalAppStoreOfferCodes() async {
+    final List<PurchaseDetails> purchases = await _billingService
+        .queryUnfinishedAppStorePurchases();
+
+    for (final PurchaseDetails purchase in purchases) {
+      final String signedTransactionInfo = _purchaseToken(purchase);
+      if (!_isOfferCodeTransaction(signedTransactionInfo)) continue;
+
+      await _apiService.redeemAppStoreOfferCodeForRecovery(
+        productId: purchase.productID,
+        signedTransactionInfo: signedTransactionInfo,
+        transactionId: _transactionId(purchase),
+      );
+      await _billingService.finishVerifiedPurchase(purchase);
+    }
+  }
+
+  bool _isOfferCodeTransaction(String signedTransactionInfo) {
+    try {
+      final List<String> parts = signedTransactionInfo.split('.');
+      if (parts.length != 3) return false;
+      final String normalized = base64Url.normalize(parts[1]);
+      final dynamic decoded = jsonDecode(
+        utf8.decode(base64Url.decode(normalized)),
+      );
+      return decoded is Map && decoded['offerType'] == 3;
+    } catch (_) {
+      return false;
     }
   }
 

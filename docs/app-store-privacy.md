@@ -1,46 +1,46 @@
 # App Store privacy answers
 
-Last audited: 2026-10-24
+Last audited: 2026-11-29
 
 These answers cover the iOS app and the third-party SDKs included in its archive. Keep them synchronized with `ios/Runner/PrivacyInfo.xcprivacy` and the public privacy policy whenever data handling or SDKs change.
 
 ## Tracking
 
-- **Does this app use data for tracking?** No.
-- Do not select any data type as used for tracking.
-- The app disables Meta automatic event logging and advertiser-ID collection in `ios/Runner/Info.plist`, and Facebook authentication uses Limited Login on iOS.
-- Do not add an App Tracking Transparency prompt while those settings and behavior remain unchanged.
-
-The Meta SDK privacy manifest describes tracking-capable behavior and may therefore appear in Xcode's generated privacy report. That does not change the app's answer when those features are disabled. Re-audit this answer before enabling Meta standard login, advertiser ID collection, automatic app events, advertising measurement, or cross-app data matching.
+- **Does this app use data for tracking?** Yes.
+- The advertising implementation requests App Tracking Transparency authorization after the UMP consent flow permits ad requests. When authorized, Google AdMob and Meta Audience Network bidding may use IDFA and advertising data for cross-app advertising and measurement.
+- Mark **Device ID** and **Advertising Data** as used for tracking. Reconcile Product Interaction, Coarse Location, and any additional advertising-SDK declarations with Xcode's privacy report from the exact archive.
+- ATT denial does not block normal app functionality or rewarded-ad eligibility. Ads may still be contextual, limited, or measured without IDFA where permitted.
 
 ## Data collected and App Store Connect selections
 
-For each row below, select the data type, all listed purposes, the linked status, and **No** for tracking.
+For each row below, select the data type, all listed purposes, the linked status, and the tracking status shown. The table must be reconciled with the final archive privacy report and the current mediation-partner disclosures before publishing.
 
-| App Store Connect data type | Purposes | Linked to identity |
-| --- | --- | --- |
-| Name | App Functionality; Product Personalization | Yes |
-| Email Address | App Functionality | Yes |
-| Phone Number | App Functionality | Yes |
-| Physical Address | App Functionality | Yes |
-| Coarse Location | App Functionality | Yes |
-| Emails or Text Messages | App Functionality | Yes |
-| Photos or Videos | App Functionality | Yes |
-| Audio Data | App Functionality; Product Personalization | Yes |
-| Customer Support | App Functionality | Yes |
-| Other User Content | App Functionality; Product Personalization | Yes |
-| User ID | App Functionality; Product Personalization; Analytics | Yes |
-| Device ID | App Functionality; Analytics | Yes |
-| Purchase History | App Functionality; Analytics | Yes |
-| Product Interaction | App Functionality; Product Personalization; Analytics | Yes |
-| Other Usage Data | App Functionality; Product Personalization; Analytics | Yes |
-| Crash Data | App Functionality | No |
-| Other Diagnostic Data | App Functionality; Analytics | Yes |
-| Other Data Types | App Functionality; Analytics | Yes |
+| App Store Connect data type | Purposes | Linked to identity | Tracking |
+| --- | --- | --- | --- |
+| Name | App Functionality; Product Personalization | Yes | No |
+| Email Address | App Functionality | Yes | No |
+| Phone Number | App Functionality | Yes | No |
+| Physical Address | App Functionality | Yes | No |
+| Coarse Location | App Functionality; Third-Party Advertising; Analytics | Verify | Verify |
+| Emails or Text Messages | App Functionality | Yes | No |
+| Photos or Videos | App Functionality | Yes | No |
+| Audio Data | App Functionality; Product Personalization | Yes | No |
+| Customer Support | App Functionality | Yes | No |
+| Other User Content | App Functionality; Product Personalization | Yes | No |
+| User ID | App Functionality; Product Personalization; Analytics | Yes | No |
+| Device ID | App Functionality; Analytics; Third-Party Advertising; Developer Advertising or Marketing | Yes | Yes |
+| Advertising Data | Third-Party Advertising; Developer Advertising or Marketing; Analytics | Yes | Yes |
+| Purchase History | App Functionality; Analytics | Yes | No |
+| Product Interaction | App Functionality; Product Personalization; Analytics; Third-Party Advertising | Yes | Verify |
+| Other Usage Data | App Functionality; Product Personalization; Analytics | Yes | No |
+| Crash Data | App Functionality; Analytics | No | No |
+| Performance Data | Analytics; App Functionality | Verify | No |
+| Other Diagnostic Data | App Functionality; Analytics | Verify | No |
+| Other Data Types | App Functionality; Analytics | Yes | No |
 
 Do not select Payment Info when payment details are entered into Apple's purchase sheet and the developer never receives the payment credentials. Purchase History is still collected because the backend stores purchases and entitlements.
 
-Do not select Precise Location, Contacts, Health, Fitness, Browsing History, Advertising Data, or Sensitive Info based on the current implementation. Generic CV fields, documents, AI prompts, transcripts, and exam responses are represented by Other User Content. Retained voice recordings are represented by Audio Data.
+Do not select Precise Location, Contacts, Health, Fitness, Browsing History, or Sensitive Info based on the current implementation. Generic CV fields, documents, AI prompts, transcripts, and exam responses are represented by Other User Content. Retained voice recordings are represented by Audio Data.
 
 Live audio/video that is only transmitted to service a call and not retained does not independently count as collection. Stored message attachments, uploaded photos/videos, recordings, and transcripts do count and are declared above.
 
@@ -61,12 +61,13 @@ Live audio/video that is only transmitted to service a call and not retained doe
 - Google Sign-In: declares name, email, phone, coarse location, user ID, device ID, other usage data, and other data types. These are covered above.
 - Firebase Messaging: declares device ID, other diagnostic data, and other data types. These are covered above.
 - Firebase Crashlytics: declares crash data and other diagnostic data. These are covered above; Crashlytics collection is enabled only for release builds.
-- Meta/Facebook Login: tracking-capable declarations exist inside the SDK, but app-level advertiser-ID collection and automatic events are disabled and iOS uses Limited Login.
+- Google Mobile Ads and Meta Audience Network mediation: advertising data, device identifiers, coarse location inferred from IP, product interaction, performance, and diagnostics may be collected. ATT governs access to IDFA; UMP governs applicable consent and privacy choices.
+- Meta/Facebook Login: iOS login continues to use Limited Login. Advertising mediation is the reason the app-level tracking declaration is now Yes.
 
 ## Release check
 
 1. Archive the exact release build in Xcode.
 2. In Organizer, select the archive and generate its Privacy Report.
-3. Confirm the app manifest is present, tracking is false at app level, and no newly added SDK introduces undeclared data or required-reason APIs.
+3. Confirm the app manifest is present, tracking is true at app level, and no SDK introduces undeclared data or required-reason APIs.
 4. Enter or update the table above in App Store Connect under **App Privacy**, then click **Publish**.
 5. Recheck after every SDK upgrade or when adding analytics, ads, marketing attribution, new uploads, or a new data-retention path.

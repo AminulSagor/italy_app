@@ -107,7 +107,7 @@ class GooglePlayPurchaseController extends GetxController
     required StorePackageModel package,
     required StoreProviderProductModel storeProduct,
     required RefillCurrency currency,
-    required String couponCode,
+    String couponCode = '',
     String replacesProductId = '',
   }) async {
     if (isProcessing.value) {
@@ -216,7 +216,7 @@ class GooglePlayPurchaseController extends GetxController
                 paymentProvider: _provider,
                 productId: requestedProductId,
                 idempotencyKey: _uuid.v4(),
-                couponCode: couponCode,
+                couponCode: Platform.isAndroid ? couponCode : '',
               ),
             );
 
