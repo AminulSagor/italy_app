@@ -12,7 +12,6 @@ class CheckoutProductCard extends StatelessWidget {
   final int lessonCount;
   final ProPlanModel plan;
   final ProCurrency currency;
-  final bool isCouponApplied;
 
   const CheckoutProductCard({
     super.key,
@@ -20,19 +19,12 @@ class CheckoutProductCard extends StatelessWidget {
     required this.lessonCount,
     required this.plan,
     required this.currency,
-    required this.isCouponApplied,
   });
 
   @override
   Widget build(BuildContext context) {
-    final String price = plan.priceLabel(
-      currency,
-      isCouponApplied: isCouponApplied,
-    );
-    final String oldPrice = plan.oldPriceLabel(
-      currency,
-      isCouponApplied: isCouponApplied,
-    );
+    final String price = plan.priceLabel(currency);
+    final String oldPrice = plan.oldPriceLabel(currency);
 
     return Container(
       width: double.infinity,
@@ -221,8 +213,6 @@ class CheckoutPaymentMethodCard extends StatelessWidget {
         return 'google_play'.tr;
       case ProPaymentMethod.appStore:
         return 'App Store';
-      case ProPaymentMethod.card:
-        return 'card_stripe'.tr;
     }
   }
 }
@@ -234,26 +224,19 @@ class _PaymentMethodIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (method == ProPaymentMethod.googlePlay) {
-      return Icon(
-        Icons.play_circle_fill_rounded,
-        color: AppColors.primaryGreen,
-        size: 32.w,
-      );
+    switch (method) {
+      case ProPaymentMethod.googlePlay:
+        return Icon(
+          Icons.play_circle_fill_rounded,
+          color: AppColors.primaryGreen,
+          size: 32.w,
+        );
+      case ProPaymentMethod.appStore:
+        return Icon(
+          Icons.apple_rounded,
+          color: AppColors.primaryGreen,
+          size: 32.w,
+        );
     }
-
-    if (method == ProPaymentMethod.appStore) {
-      return Icon(
-        Icons.apple_rounded,
-        color: AppColors.primaryGreen,
-        size: 32.w,
-      );
-    }
-
-    return Icon(
-      Icons.credit_card_rounded,
-      color: AppColors.primaryGreen,
-      size: 26.w,
-    );
   }
 }

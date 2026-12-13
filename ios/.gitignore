@@ -26,6 +26,7 @@ Flutter/flutter_assets/
 Flutter/flutter_export_environment.sh
 ServiceDefinitions.json
 Flutter/AdMobProduction.xcconfig
+Flutter/AdMobProduction.dart-defines.json
 Runner/GeneratedPluginRegistrant.*
 
 # Exceptions to above rules.

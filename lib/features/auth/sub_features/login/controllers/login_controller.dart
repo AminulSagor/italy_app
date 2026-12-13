@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../../../core/controllers/user_session_controller.dart';
@@ -27,18 +26,10 @@ class LoginController extends GetxController {
   final Rxn<LoginPayloadModel> pendingPayload = Rxn<LoginPayloadModel>();
   final RxnString socialLoadingProvider = RxnString();
 
-  late final TextEditingController identifierController;
-  late final TextEditingController passwordController;
-
   @override
   void onInit() {
     super.onInit();
     _syncSelectedLanguageWithLocale();
-    identifierController = TextEditingController();
-    passwordController = TextEditingController();
-
-    identifierController.addListener(_onFormInputChanged);
-    passwordController.addListener(_onFormInputChanged);
   }
 
   @override
@@ -59,7 +50,17 @@ class LoginController extends GetxController {
 
   void setLoginMode(String value) {
     form.value = form.value.copyWith(selectedLoginMode: value, identifier: '');
-    identifierController.clear();
+  }
+
+  void updateFormInput({
+    required String identifier,
+    required String password,
+  }) {
+    if (isClosed) return;
+    form.value = form.value.copyWith(
+      identifier: identifier,
+      password: password,
+    );
   }
 
   void togglePasswordVisibility() {
@@ -280,13 +281,6 @@ class LoginController extends GetxController {
     );
   }
 
-  void _onFormInputChanged() {
-    form.value = form.value.copyWith(
-      identifier: identifierController.text,
-      password: passwordController.text,
-    );
-  }
-
   String _normalizeIdentifier({
     required String identifier,
     required bool isEmailMode,
@@ -314,12 +308,5 @@ class LoginController extends GetxController {
 
   bool _isSupportedPhone(String phone) {
     return RegExp(r'^(?:\+8801\d{9}|\+39\d{8,11})$').hasMatch(phone);
-  }
-
-  @override
-  void onClose() {
-    identifierController.dispose();
-    passwordController.dispose();
-    super.onClose();
   }
 }

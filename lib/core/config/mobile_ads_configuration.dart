@@ -86,7 +86,8 @@ abstract final class MobileAdsConfiguration {
     if (invalid.isNotEmpty) {
       throw StateError(
         'Release advertising configuration is missing or invalid: '
-        '${invalid.join(', ')}.',
+        '${invalid.join(', ')}.'
+        '${Platform.isIOS ? ' Supply production values with --dart-define.' : ''}',
       );
     }
   }

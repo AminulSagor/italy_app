@@ -23,6 +23,8 @@ class CourseDeviceAccessService {
   );
   final ApiClient _apiClient;
   final UserSessionController _userSessionController;
+  bool? _cachedIosAppAttestEnabled;
+  DateTime? _iosAppAttestConfigurationFetchedAt;
 
   Future<CourseDeviceAccessResult> verifyCourse(String courseId) async {
     if (!Platform.isAndroid && !Platform.isIOS) {
@@ -38,10 +40,16 @@ class CourseDeviceAccessService {
     if (keyNamespace.isEmpty) {
       throw StateError('The signed-in user could not be resolved.');
     }
+    final bool appAttestEnabled = Platform.isIOS
+        ? await _resolveIosAppAttestEnabled()
+        : true;
     final Map<String, dynamic> identity = _map(
       await _channel.invokeMapMethod<String, dynamic>(
         'getIdentity',
-        <String, dynamic>{'keyNamespace': keyNamespace},
+        <String, dynamic>{
+          'keyNamespace': keyNamespace,
+          if (Platform.isIOS) 'appAttestEnabled': appAttestEnabled,
+        },
       ),
     );
     final String deviceKeyId = _required(identity, 'deviceKeyId');
@@ -65,10 +73,22 @@ class CourseDeviceAccessService {
         requestedDeviceLabel: deviceLabel,
       );
     }
+    final bool challengeRequiresAppAttest = Platform.isIOS
+        ? challenge['appAttestRequired'] as bool? ?? true
+        : true;
+    if (Platform.isIOS &&
+        challengeRequiresAppAttest != appAttestEnabled) {
+      _cachedIosAppAttestEnabled = null;
+      _iosAppAttestConfigurationFetchedAt = null;
+      throw StateError(
+        'The iOS App Attest configuration changed. Please retry device verification.',
+      );
+    }
     final Map<String, dynamic> proofArguments = <String, dynamic>{
       'clientDataBase64': _required(challenge, 'clientDataBase64'),
       'requiresAttestation': challenge['requiresAttestation'] == true,
       'keyNamespace': keyNamespace,
+      if (Platform.isIOS) 'appAttestEnabled': challengeRequiresAppAttest,
     };
 
     if (Platform.isAndroid) {
@@ -134,6 +154,38 @@ class CourseDeviceAccessService {
       '/course-device-access/courses/$courseId/requests',
       data: <String, dynamic>{'deviceKeyId': deviceKeyId},
     );
+  }
+
+  Future<bool> _resolveIosAppAttestEnabled() async {
+    final DateTime? fetchedAt = _iosAppAttestConfigurationFetchedAt;
+    final bool? cached = _cachedIosAppAttestEnabled;
+    if (cached != null &&
+        fetchedAt != null &&
+        DateTime.now().difference(fetchedAt) < const Duration(minutes: 5)) {
+      return cached;
+    }
+
+    try {
+      final Response<dynamic> response = await _apiClient.dio
+          .get('/course-device-access/ios-app-attest-configuration')
+          .timeout(const Duration(seconds: 5));
+      final Map<String, dynamic> configuration = _map(response.data);
+      if (configuration['schemaVersion'] != 1 ||
+          configuration['platform'] != 'ios' ||
+          configuration['appAttestEnabled'] is! bool) {
+        throw const FormatException(
+          'The iOS App Attest configuration is invalid.',
+        );
+      }
+      final bool enabled = configuration['appAttestEnabled'] as bool;
+      _cachedIosAppAttestEnabled = enabled;
+      _iosAppAttestConfigurationFetchedAt = DateTime.now();
+      return enabled;
+    } catch (_) {
+      // App Attest is the fail-closed default when configuration cannot be
+      // authenticated, loaded, or parsed.
+      return true;
+    }
   }
 
   Map<String, dynamic> _map(dynamic value) {

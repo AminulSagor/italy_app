@@ -111,11 +111,15 @@ class CourseDetailView extends GetView<CourseDetailController> {
             return const SizedBox.shrink();
           }
 
-          final NativeAdInsertionPlan chapterPlan = Get.find<NativeAdsService>()
-              .insertionPlan(
-                placement: NativeAdPlacement.courseDetail,
-                contentCount: detail.chapters.length,
-              );
+          final NativeAdInsertionPlan chapterPlan = detail.isFree
+              ? Get.find<NativeAdsService>().insertionPlan(
+                  placement: NativeAdPlacement.courseDetail,
+                  contentCount: detail.chapters.length,
+                )
+              : NativeAdInsertionPlan.build(
+                  contentCount: detail.chapters.length,
+                  firstAfter: detail.chapters.length + 1,
+                );
 
           return CustomScrollView(
             physics: const BouncingScrollPhysics(),

@@ -23,22 +23,22 @@ class ProCheckoutApiService {
     required String courseId,
     required String fallbackCourseName,
     required int lessonCount,
-    String couponCode = '',
     String providerProductId = '',
+    String couponCode = '',
   }) async {
     final List<Response<dynamic>> responses =
         await Future.wait(<Future<Response<dynamic>>>[
           _fetchQuote(
             courseId,
             'EUR',
-            couponCode: couponCode,
             providerProductId: providerProductId,
+            couponCode: couponCode,
           ),
           _fetchQuote(
             courseId,
             'BDT',
-            couponCode: couponCode,
             providerProductId: providerProductId,
+            couponCode: couponCode,
           ),
         ]);
 
@@ -59,8 +59,6 @@ class ProCheckoutApiService {
     final String courseName = _stringValue(course['title']).isEmpty
         ? fallbackCourseName
         : _stringValue(course['title']);
-    final int discountPercentage = _intValue(eur['discountPercentage']);
-
     if (product.isEmpty || _stringValue(product['productId']).isEmpty) {
       throw DioException(
         requestOptions: responses[0].requestOptions,
@@ -102,11 +100,7 @@ class ProCheckoutApiService {
           ProCurrency.bdt,
           _stringValue(bdt['originalAmount']),
         ),
-        discountLabel: discountPercentage > 0
-            ? 'discount_off'.trParams(<String, String>{
-                'discount': discountPercentage.toString(),
-              })
-            : 'course_price'.tr,
+        discountLabel: 'course_price'.tr,
       ),
       features: <ProFeatureModel>[
         ProFeatureModel(
@@ -140,20 +134,13 @@ class ProCheckoutApiService {
       purchaseOptions: purchaseOptions.isEmpty
           ? <ProStoreProductModel>[ProStoreProductModel.fromJson(product)]
           : purchaseOptions,
-      couponCode: _stringValue(eur['couponCode']),
-      discountPercentage: discountPercentage,
-      pricingNote: _stringValue(
-        eur['pricingNote'],
-        fallback:
-            'Google Play or App Store controls the final localized amount charged.',
-      ),
+      couponCode: _stringValue(eur['couponCode']).toUpperCase(),
     );
   }
 
   Future<ProPendingGooglePlayPurchaseModel> createStoreOrder({
     required ProOrderModel order,
     required ProCurrency currency,
-    required String couponCode,
   }) async {
     final Response<dynamic> response = await _apiClient.dio.post(
       '/course-commerce/orders',
@@ -164,7 +151,7 @@ class ProCheckoutApiService {
         'providerProductId': order.selectedProviderProductId,
         'currency': currency == ProCurrency.bdt ? 'BDT' : 'EUR',
         'idempotencyKey': _uuid.v4(),
-        if (couponCode.trim().isNotEmpty) 'couponCode': couponCode.trim(),
+        if (order.couponCode.isNotEmpty) 'couponCode': order.couponCode,
       },
     );
 
@@ -207,6 +194,7 @@ class ProCheckoutApiService {
       productId: order.storeProduct.productId,
       provider: order.storeProduct.provider,
       providerProductId: order.selectedProviderProductId,
+      offerType: order.storeProduct.offerType,
       obfuscatedAccountId: obfuscatedAccountId,
       createdAt: DateTime.now(),
     );
@@ -250,6 +238,31 @@ class ProCheckoutApiService {
         'productId': pending.productId,
         'transactionId': transactionId,
         'signedTransactionInfo': signedTransactionInfo,
+      },
+    );
+    final Map<String, dynamic> body = _responseMap(response);
+    return _purchaseResult(
+      order: proJsonMap(body['order']),
+      fallbackOrderNumber: pending.orderNumber,
+      courseName: courseName,
+      lessonCount: lessonCount,
+    );
+  }
+
+  Future<ProPurchaseResultModel> redeemAppStoreOfferCode({
+    required ProPendingGooglePlayPurchaseModel pending,
+    required String signedTransactionInfo,
+    required String transactionId,
+    required String courseName,
+    required int lessonCount,
+  }) async {
+    final Response<dynamic> response = await _apiClient.dio.post(
+      '/course-commerce/app-store/offer-code/redeem',
+      data: <String, dynamic>{
+        'productId': pending.productId,
+        'transactionId': transactionId,
+        'signedTransactionInfo': signedTransactionInfo,
+        'pendingOrderId': pending.orderId,
       },
     );
     final Map<String, dynamic> body = _responseMap(response);
@@ -320,6 +333,24 @@ class ProCheckoutApiService {
     );
   }
 
+  Future<void> redeemAppStoreOfferCodeForRecovery({
+    required String productId,
+    required String signedTransactionInfo,
+    required String transactionId,
+    String pendingOrderId = '',
+  }) async {
+    await _apiClient.dio.post(
+      '/course-commerce/app-store/offer-code/redeem',
+      data: <String, dynamic>{
+        'productId': productId,
+        'transactionId': transactionId,
+        'signedTransactionInfo': signedTransactionInfo,
+        if (pendingOrderId.trim().isNotEmpty)
+          'pendingOrderId': pendingOrderId.trim(),
+      },
+    );
+  }
+
   Future<bool> canAccessPendingOrder({
     required ProPendingGooglePlayPurchaseModel pending,
   }) async {
@@ -350,8 +381,8 @@ class ProCheckoutApiService {
   Future<Response<dynamic>> _fetchQuote(
     String courseId,
     String currency, {
-    String couponCode = '',
     String providerProductId = '',
+    String couponCode = '',
   }) {
     if (!Platform.isAndroid && !Platform.isIOS) {
       throw UnsupportedError('Store course purchases require Android or iOS.');
@@ -363,7 +394,8 @@ class ProCheckoutApiService {
         'provider': Platform.isAndroid ? 'google_play' : 'app_store',
         if (providerProductId.trim().isNotEmpty)
           'providerProductId': providerProductId.trim(),
-        if (couponCode.trim().isNotEmpty) 'couponCode': couponCode.trim(),
+        if (couponCode.trim().isNotEmpty)
+          'couponCode': couponCode.trim().toUpperCase(),
       },
     );
   }
