@@ -83,6 +83,9 @@ class ShopController extends GetxController {
       (StorePurchaseCompletionModel completion) =>
           unawaited(_applyPurchaseCompletion(completion)),
     );
+    if (Platform.isIOS) {
+      _purchaseController.checkAppleRedemptions = _recoverAppleCodes;
+    }
     unawaited(_initializeShop());
   }
 
@@ -94,7 +97,74 @@ class ShopController extends GetxController {
 
     if (recovered != null) {
       await _applyPurchaseCompletion(recovered);
+    } else if (Platform.isIOS && !isClosed) {
+      await _recoverAppleCodes();
     }
+  }
+
+  bool _checkingCodes = false;
+
+  Future<StorePurchaseCompletionModel?> _recoverAppleCodes() async {
+    final user = _billingService.currentAppUserId;
+    if (!Platform.isIOS || isClosed || user.isEmpty || _checkingCodes ||
+        _billingService.loadPendingPurchase() != null) return null;
+    _checkingCodes = true;
+    try {
+      final purchases = await _billingService.unfinishedAppleCodes();
+      for (final purchase in purchases) {
+        final offer = _billingService.applePackageOffer(purchase);
+        final pack = [...aiPackages, ...cvPackages, ...streakPackages]
+            .firstWhereOrNull((item) =>
+                item.appleCouponEnabled &&
+                item.appleCouponOfferId == offer &&
+                item.storeProduct?.productId == purchase.productID &&
+                (item.type != StorePackageType.streakFreeze || item.isUnlimitedStreak));
+        if (pack == null || purchase.purchaseID == null) continue;
+        if (isClosed || user != _billingService.currentAppUserId ||
+            Get.isDialogOpen == true || _billingService.loadPendingPurchase() != null) {
+          return null;
+        }
+        final confirmed = await Get.dialog<bool>(
+          AlertDialog(
+            title: const Text('Apple purchase found'),
+            content: Text('Add ${pack.name} to ${_billingService.currentAppUserName}’s account? '
+                'Only confirm if this is your purchase and the correct account.'),
+            actions: [
+              TextButton(onPressed: () => Get.back(result: false),
+                  child: const Text('Later')),
+              TextButton(onPressed: () => Get.back(result: true),
+                  child: const Text('Add purchase')),
+            ],
+          ),
+        );
+        if (confirmed != true || isClosed || user != _billingService.currentAppUserId ||
+            _billingService.loadPendingPurchase() != null) return null;
+        final completion = await _apiService.recoverApplePackageCode(
+          VerifyAppStorePurchasePayloadModel(
+            productId: purchase.productID,
+            transactionId: purchase.purchaseID!,
+            signedTransactionInfo: purchase.verificationData.serverVerificationData,
+          ),
+        );
+        if (completion.status != 'completed' ||
+            completion.providerReference != purchase.purchaseID ||
+            user != _billingService.currentAppUserId) return null;
+        await _billingService.finishVerifiedPurchase(
+          purchase, pack.storeProduct!.productType,
+        );
+        if (!isClosed && user == _billingService.currentAppUserId) {
+          await _applyPurchaseCompletion(completion);
+        }
+        return completion;
+      }
+    } catch (_) {
+      if (!isClosed && user == _billingService.currentAppUserId) {
+        Get.snackbar('Apple purchase', 'Recovery could not finish. Reopen the shop to retry.');
+      }
+    } finally {
+      _checkingCodes = false;
+    }
+    return null;
   }
 
   StorePackageModel? get selectedAiPackage =>
@@ -324,7 +394,8 @@ class ShopController extends GetxController {
       selectedPaymentMethod.value == _platformPaymentMethod;
   bool get canChangeCurrency => !isStorePaymentSelected;
   bool get canUseCoupon =>
-      Platform.isAndroid && (activePackage.value?.couponEnabled ?? false);
+      (Platform.isAndroid && (activePackage.value?.couponEnabled ?? false)) ||
+      (Platform.isIOS && (activePackage.value?.appleCouponEnabled ?? false));
   bool get hasDiscount =>
       Platform.isAndroid && isCouponApplied.value && discountAmount > 0;
   Future<void> selectCurrency(RefillCurrency currency) async {
@@ -334,14 +405,14 @@ class ShopController extends GetxController {
   }
 
   void onCouponChanged(String value) {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid && !canUseCoupon) return;
     couponCode.value = value.trim();
     checkoutError.value = '';
     if (isCouponApplied.value) isCouponApplied.value = false;
   }
 
   Future<void> applyCoupon() async {
-    if (!Platform.isAndroid || !canUseCoupon) {
+    if (!canUseCoupon) {
       Get.snackbar(
         'coupon_unavailable'.tr,
         'coupon_not_available_for_package'.tr,
@@ -774,7 +845,8 @@ class ShopController extends GetxController {
   Future<bool> _loadQuote({String coupon = ''}) async {
     final StorePackageModel? package = activePackage.value;
     if (package == null || isLoadingQuote.value) return false;
-    final String effectiveCoupon = Platform.isAndroid ? coupon.trim() : '';
+    final String effectiveCoupon =
+        (Platform.isAndroid || canUseCoupon) ? coupon.trim() : '';
     isLoadingQuote.value = true;
     try {
       final ApiResult<StoreQuoteResponseModel> result =
@@ -826,7 +898,7 @@ class ShopController extends GetxController {
             package: package,
             storeProduct: currentQuote.storeProduct,
             currency: selectedCurrency.value,
-            couponCode: Platform.isAndroid && isCouponApplied.value
+            couponCode: (Platform.isAndroid || canUseCoupon) && isCouponApplied.value
                 ? couponCode.value
                 : '',
             replacesProductId:
@@ -1168,6 +1240,7 @@ class ShopController extends GetxController {
 
   @override
   void onClose() {
+    if (Platform.isIOS) _purchaseController.checkAppleRedemptions = null;
     prepareForShopExit();
     unawaited(_completionSubscription?.cancel());
     couponTextController.dispose();

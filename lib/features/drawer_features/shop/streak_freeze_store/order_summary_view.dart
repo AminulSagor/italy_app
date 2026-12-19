@@ -30,7 +30,7 @@ class StreakOrderSummaryView extends GetView<ShopController> {
           child: Column(
             children: <Widget>[
               const _SelectedPackCard(),
-              if (Platform.isAndroid) ...<Widget>[
+              if (Platform.isAndroid || (Platform.isIOS && controller.canUseCoupon)) ...<Widget>[
                 SizedBox(height: 18.h),
                 Obx(
                   () => controller.canUseCoupon

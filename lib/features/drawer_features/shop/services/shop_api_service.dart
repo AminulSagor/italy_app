@@ -68,7 +68,8 @@ class ShopApiService {
       queryParameters: <String, dynamic>{
         'provider': provider,
         'currency': currency.apiValue,
-        if (couponCode.trim().isNotEmpty) 'couponCode': couponCode.trim(),
+        if (couponCode.trim().isNotEmpty)
+          (Platform.isIOS ? 'appleCouponCode' : 'couponCode'): couponCode.trim(),
       },
     );
     return StoreQuoteResponseModel.fromJson(_responseMap(response));
@@ -118,6 +119,16 @@ class ShopApiService {
   }) async {
     final Response<dynamic> response = await _apiClient.dio.post(
       '$_endpoint/orders/$orderId/app-store/verify',
+      data: payload.toJson(),
+    );
+    return StorePurchaseCompletionModel.fromJson(_responseMap(response));
+  }
+
+  Future<StorePurchaseCompletionModel> recoverApplePackageCode(
+    VerifyAppStorePurchasePayloadModel payload,
+  ) async {
+    final response = await _apiClient.dio.post(
+      '$_endpoint/app-store/package-redemption',
       data: payload.toJson(),
     );
     return StorePurchaseCompletionModel.fromJson(_responseMap(response));

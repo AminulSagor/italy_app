@@ -291,18 +291,28 @@ class CoursePurchaseRecoveryService extends GetxService
 
     for (final PurchaseDetails purchase in purchases) {
       final String signedTransactionInfo = _purchaseToken(purchase);
-      if (!_isOfferCodeTransaction(signedTransactionInfo)) continue;
+      if (!_isCourseOfferCodeTransaction(signedTransactionInfo)) continue;
 
-      await _apiService.redeemAppStoreOfferCodeForRecovery(
-        productId: purchase.productID,
-        signedTransactionInfo: signedTransactionInfo,
-        transactionId: _transactionId(purchase),
-      );
-      await _billingService.finishVerifiedPurchase(purchase);
+      try {
+        await _apiService.redeemAppStoreOfferCodeForRecovery(
+          productId: purchase.productID,
+          signedTransactionInfo: signedTransactionInfo,
+          transactionId: _transactionId(purchase),
+        );
+        await _billingService.finishVerifiedPurchase(purchase);
+      } catch (error, stackTrace) {
+        // StoreKit returns unfinished purchases on the next recovery pass.
+        AppLogger.log(
+          'Course offer recovery failed for ${purchase.productID}. Will retry on the next pass.',
+          name: 'CoursePurchaseRecoveryService',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
     }
   }
 
-  bool _isOfferCodeTransaction(String signedTransactionInfo) {
+  bool _isCourseOfferCodeTransaction(String signedTransactionInfo) {
     try {
       final List<String> parts = signedTransactionInfo.split('.');
       if (parts.length != 3) return false;
@@ -310,7 +320,11 @@ class CoursePurchaseRecoveryService extends GetxService
       final dynamic decoded = jsonDecode(
         utf8.decode(base64Url.decode(normalized)),
       );
-      return decoded is Map && decoded['offerType'] == 3;
+      if (decoded is! Map || decoded['offerType'] != 3) return false;
+      // Leave consumables and auto-renewing subscriptions for shop recovery.
+      // The backend still verifies the signed transaction and course mapping.
+      return decoded['type'] == 'Non-Consumable' ||
+          decoded['type'] == 'Non-Renewing Subscription';
     } catch (_) {
       return false;
     }

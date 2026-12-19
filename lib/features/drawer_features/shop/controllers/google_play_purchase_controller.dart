@@ -96,10 +96,35 @@ class GooglePlayPurchaseController extends GetxController
     unawaited(_retryPendingPurchase());
   }
 
+  Future<StorePurchaseCompletionModel?> Function()? checkAppleRedemptions;
+
+  // A dismissed redemption sheet need not send a cancellation event. Only
+  // release a checkout after a successful empty StoreKit query and server
+  // cancellation. Late verified payments remain recoverable.
+  Future<bool> _releaseEmptyCode(PendingGooglePlayPurchaseModel pending) async {
+    if (!Platform.isIOS || !pending.applePackageCoupon ||
+        pending.verifiedCompletion != null || !_billingService.isAvailable.value ||
+        _billingService.pendingPurchaseQueryFailed ||
+        _verifyingOrderIds.contains(pending.orderId) ||
+        _billingService.loadPendingPurchase()?.orderId != pending.orderId) return false;
+    try {
+      await _apiService.cancelOrder(pending.orderId,
+          reason: 'No Apple offer transaction was found after redemption.');
+      if (_verifyingOrderIds.contains(pending.orderId) ||
+          _billingService.loadPendingPurchase()?.orderId != pending.orderId) return false;
+      await _billingService.clearPendingPurchase();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && _billingFlowActive) {
       unawaited(_reconcileReturnedBillingFlow());
+    } else if (Platform.isIOS && state == AppLifecycleState.resumed) {
+      unawaited(checkAppleRedemptions?.call());
     }
   }
 
@@ -165,7 +190,7 @@ class GooglePlayPurchaseController extends GetxController
         );
       }
 
-      if (Platform.isIOS) {
+      if (Platform.isIOS && _billingService.loadPendingPurchase() != null) {
         return const GooglePlayPurchaseOutcome(
           status: GooglePlayPurchaseOutcomeStatus.pending,
           message:
@@ -178,12 +203,13 @@ class GooglePlayPurchaseController extends GetxController
        * backend order is not completed. Cancel the old
        * backend order before creating another one.
        */
-      await _cancelUnfinishedOrder(
-        existing.orderId,
-        reason: 'Previous store checkout did not create a purchase.',
-      );
-
-      await _billingService.clearPendingPurchase();
+      if (!Platform.isIOS) {
+        await _cancelUnfinishedOrder(
+          existing.orderId,
+          reason: 'Previous store checkout did not create a purchase.',
+        );
+        await _billingService.clearPendingPurchase();
+      }
     }
 
     if (Platform.isIOS) {
@@ -216,7 +242,10 @@ class GooglePlayPurchaseController extends GetxController
                 paymentProvider: _provider,
                 productId: requestedProductId,
                 idempotencyKey: _uuid.v4(),
-                couponCode: Platform.isAndroid ? couponCode : '',
+                couponCode: Platform.isAndroid ||
+                        (Platform.isIOS && package.appleCouponEnabled)
+                    ? couponCode
+                    : '',
               ),
             );
 
@@ -265,6 +294,11 @@ class GooglePlayPurchaseController extends GetxController
                 ? paymentMethod.offerId.trim()
                 : requestedOfferId;
             final String resolvedOfferType = paymentMethod.offerType.trim();
+            if (Platform.isIOS && package.appleCouponEnabled &&
+                couponCode.trim().isNotEmpty &&
+                (resolvedOfferType != 'offer_code' || resolvedOfferId.isEmpty)) {
+              throw StateError('Apple coupon checkout is unavailable.');
+            }
 
             if (resolvedProductId.isEmpty) {
               throw StateError(
@@ -290,6 +324,8 @@ class GooglePlayPurchaseController extends GetxController
               basePlanId: resolvedBasePlanId,
               offerId: resolvedOfferId,
               offerType: resolvedOfferType,
+              applePackageCoupon: Platform.isIOS && couponCode.trim().isNotEmpty &&
+                  package.appleCouponEnabled,
               obfuscatedAccountId: obfuscatedAccountId,
               createdAt: DateTime.now(),
               appStorePromotionalOffer: paymentMethod.promotionalOffer,
@@ -372,7 +408,21 @@ class GooglePlayPurchaseController extends GetxController
 
       return await completer.future.timeout(
         _purchaseWait,
-        onTimeout: () {
+        onTimeout: () async {
+          if (Platform.isIOS && pending.applePackageCoupon) {
+            final purchase = await _billingService.queryPendingPurchase();
+            if (purchase != null) {
+              await _handlePurchase(purchase);
+            } else if (await _releaseEmptyCode(pending)) {
+              _billingFlowActive = false;
+              _clearActivePurchase();
+              return const GooglePlayPurchaseOutcome(
+                status: GooglePlayPurchaseOutcomeStatus.cancelled,
+                message: 'No redemption found. You can try again.',
+              );
+            }
+            if (completer.isCompleted) return await completer.future;
+          }
           /*
            * Do not cancel the backend order on timeout.
            * Google Play may still be processing a
@@ -425,7 +475,9 @@ class GooglePlayPurchaseController extends GetxController
 
       if (completedOrder != null) {
         final PurchaseDetails? matchingTransaction = await _billingService
-            .queryMatchingUnfinishedAppStorePurchase();
+            .queryMatchingUnfinishedAppStorePurchase(
+              verifiedTransactionId: completedOrder.providerReference,
+            );
 
         if (matchingTransaction != null) {
           try {
@@ -538,6 +590,7 @@ class GooglePlayPurchaseController extends GetxController
         await _recoverCompletedOrder(pending.orderId);
 
     if (recovered == null) {
+      if (pending.applePackageCoupon) await _releaseEmptyCode(pending);
       return const _PendingPurchaseRecovery();
     }
 
@@ -578,6 +631,22 @@ class GooglePlayPurchaseController extends GetxController
 
     final String originalOrderId = appStoreOrderIdFromPurchase(purchase);
     if (originalOrderId.isEmpty) {
+      if (package.appleCouponEnabled &&
+          _billingService.applePackageOffer(purchase) == package.appleCouponOfferId &&
+          package.appleCouponOfferId.isNotEmpty) {
+        final recovered = await checkAppleRedemptions?.call();
+        if (recovered != null && recovered.providerReference == purchase.purchaseID) {
+          return GooglePlayPurchaseOutcome(
+            status: GooglePlayPurchaseOutcomeStatus.completed,
+            message: 'Apple coupon recovered.',
+            completion: recovered,
+          );
+        }
+        return const GooglePlayPurchaseOutcome(
+          status: GooglePlayPurchaseOutcomeStatus.pending,
+          message: 'Confirm the Apple purchase in the shop to continue.',
+        );
+      }
       return const GooglePlayPurchaseOutcome(
         status: GooglePlayPurchaseOutcomeStatus.failed,
         message:
@@ -795,6 +864,16 @@ class GooglePlayPurchaseController extends GetxController
       }
 
       if (Platform.isIOS) {
+        final pending = _billingService.loadPendingPurchase();
+        if (pending != null && pending.applePackageCoupon &&
+            await _releaseEmptyCode(pending)) {
+          _billingFlowActive = false;
+          _completeActive(const GooglePlayPurchaseOutcome(
+            status: GooglePlayPurchaseOutcomeStatus.cancelled,
+            message: 'No redemption found. You can try again.',
+          ));
+          return;
+        }
         // StoreKit can deliver a successful transaction after the app resumes.
         // An empty unfinished-transactions query is not proof of cancellation.
         _billingFlowActive = false;
@@ -853,6 +932,10 @@ class GooglePlayPurchaseController extends GetxController
         .loadPendingPurchase();
 
     if (pending == null || purchase.productID != pending.productId) {
+      if (Platform.isIOS && pending == null &&
+          _billingService.applePackageOffer(purchase).isNotEmpty) {
+        await checkAppleRedemptions?.call();
+      }
       return;
     }
 
@@ -863,6 +946,7 @@ class GooglePlayPurchaseController extends GetxController
           purchase.status == PurchaseStatus.restored;
       if (pending.productType == StoreProviderProductType.subscription &&
           isConfirmedTransaction &&
+          !pending.applePackageCoupon &&
           transactionOrderId != pending.orderId.toLowerCase()) {
         final GooglePlayPurchaseOutcome outcome =
             await _resolveMismatchedAppStoreSubscription(purchase, pending);
@@ -1086,11 +1170,21 @@ class GooglePlayPurchaseController extends GetxController
           return;
         }
 
-        pending = pending.copyWith(verifiedCompletion: completion);
-
-        await _billingService.savePendingPurchase(pending);
       }
 
+      if (pending.applePackageCoupon &&
+          (completion.providerReference.isEmpty ||
+              completion.providerReference != _transactionId(purchase))) {
+        _completeActive(const GooglePlayPurchaseOutcome(
+          status: GooglePlayPurchaseOutcomeStatus.pending,
+          message: 'Waiting for the matching Apple transaction.',
+        ));
+        return;
+      }
+      if (pending.verifiedCompletion == null) {
+        pending = pending.copyWith(verifiedCompletion: completion);
+        await _billingService.savePendingPurchase(pending);
+      }
       final StorePurchaseCompletionModel verifiedCompletion = completion;
 
       try {
@@ -1170,7 +1264,8 @@ class GooglePlayPurchaseController extends GetxController
                     transactionId: transactionId,
                   ),
                 )
-              : pending.offerType == 'offer_code'
+              : pending.offerType == 'offer_code' &&
+                      !pending.applePackageCoupon
               ? _apiService.restoreAppStoreSubscription(
                   payload: RestoreAppStoreSubscriptionPayloadModel(
                     productId: pending.productId,
@@ -1200,6 +1295,7 @@ class GooglePlayPurchaseController extends GetxController
     // the restore endpoint so the backend can distinguish a real ownership
     // conflict from a genuinely unresolved purchase.
     if (Platform.isIOS &&
+        !pending.applePackageCoupon &&
         pending.productType == StoreProviderProductType.subscription &&
         verification.statusCode == 404) {
       _lastRecoveryOutcome = await _resolveMismatchedAppStoreSubscription(
@@ -1304,6 +1400,7 @@ class GooglePlayPurchaseController extends GetxController
       status: order.status,
       packageName: order.package.name,
       packageType: order.package.type,
+      providerReference: order.providerReference,
       creditedVoiceMinutes: order.package.aiVoiceMinutes,
       creditedTextTokens: order.package.aiTextTokens,
       creditedStreakFreezes: order.package.streakFreezeCount,

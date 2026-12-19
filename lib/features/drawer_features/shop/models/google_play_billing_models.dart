@@ -12,6 +12,7 @@ class PendingGooglePlayPurchaseModel {
     required this.basePlanId,
     required this.offerId,
     required this.offerType,
+    this.applePackageCoupon = false,
     required this.obfuscatedAccountId,
     required this.createdAt,
     this.appStorePromotionalOffer,
@@ -29,6 +30,7 @@ class PendingGooglePlayPurchaseModel {
   final String basePlanId;
   final String offerId;
   final String offerType;
+  final bool applePackageCoupon;
   final String obfuscatedAccountId;
   final DateTime createdAt;
   final AppStorePromotionalOfferModel? appStorePromotionalOffer;
@@ -60,6 +62,7 @@ class PendingGooglePlayPurchaseModel {
       basePlanId: shopString(json['basePlanId']),
       offerId: shopString(json['offerId']),
       offerType: shopString(json['offerType']),
+      applePackageCoupon: json['applePackageCoupon'] == true,
       obfuscatedAccountId: shopString(
         json['obfuscatedAccountId'],
       ).trim().toLowerCase(),
@@ -94,6 +97,7 @@ class PendingGooglePlayPurchaseModel {
     'basePlanId': basePlanId,
     'offerId': offerId,
     'offerType': offerType,
+    if (applePackageCoupon) 'applePackageCoupon': true,
     'obfuscatedAccountId': obfuscatedAccountId,
     'createdAt': createdAt.toUtc().toIso8601String(),
     'appStorePromotionalOffer': appStorePromotionalOffer == null
@@ -124,6 +128,7 @@ class PendingGooglePlayPurchaseModel {
       basePlanId: basePlanId,
       offerId: offerId,
       offerType: offerType,
+      applePackageCoupon: applePackageCoupon,
       obfuscatedAccountId: obfuscatedAccountId,
       createdAt: createdAt,
       appStorePromotionalOffer: appStorePromotionalOffer,

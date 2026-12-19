@@ -16,7 +16,7 @@ class ShopCouponSection extends GetView<ShopController> {
   Widget build(BuildContext context) {
     return Obx(() {
       final bool applied = controller.isCouponApplied.value;
-      return AnimatedSwitcher(
+      final field = AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),
         child: applied
             ? _AppliedCouponField(
@@ -31,6 +31,22 @@ class ShopCouponSection extends GetView<ShopController> {
                 onChanged: controller.onCouponChanged,
                 onApplyTap: controller.applyCoupon,
               ),
+      );
+      if (controller.activePackage.value?.appleCouponEnabled != true) {
+        return field;
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          field,
+          const SizedBox(height: 8),
+          Text(
+            applied
+                ? 'Enter ${controller.couponCode.value} again in Apple’s redemption window. Check the final price and terms there before confirming.'
+                : 'The price shown is the regular price. Apple confirms your discount at redemption.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
       );
     });
   }

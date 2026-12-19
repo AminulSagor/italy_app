@@ -46,7 +46,7 @@ class OrderSummaryPage extends StatelessWidget {
                   price: controller.payablePriceText,
                 ),
               ),
-              if (Platform.isAndroid) ...<Widget>[
+              if (Platform.isAndroid || (Platform.isIOS && controller.canUseCoupon)) ...<Widget>[
                 SizedBox(height: 18.h),
                 Obx(
                   () => controller.canUseCoupon
