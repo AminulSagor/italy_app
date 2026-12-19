@@ -59,7 +59,7 @@ class CvCreditOrderSummaryView extends GetView<ShopController> {
 
                     const _PurchaseInformationCard(),
 
-                    if (Platform.isAndroid) ...<Widget>[
+                    if (Platform.isAndroid || (Platform.isIOS && controller.canUseCoupon)) ...<Widget>[
                       SizedBox(height: 18.h),
                       Obx(
                         () => controller.canUseCoupon

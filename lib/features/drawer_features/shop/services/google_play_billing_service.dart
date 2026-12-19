@@ -65,6 +65,8 @@ class GooglePlayBillingService extends GetxService {
       _lastLaunchWasDuplicateAppStoreTransaction;
   String get _provider => Platform.isIOS ? 'app_store' : 'google_play';
   String get _storeName => Platform.isIOS ? 'App Store' : 'Google Play';
+  String get currentAppUserName => _userSessionController.displayName;
+
   String get currentAppUserId =>
       _userSessionController.user.value?.id.trim() ?? '';
   String? get _currentPendingPurchaseKey {
@@ -524,6 +526,12 @@ class GooglePlayBillingService extends GetxService {
         return null;
       }
 
+      if (pending.applePackageCoupon) {
+        return await _queryUnfinishedAppStorePurchase(
+          pending,
+          verifiedTransactionId: pending.verifiedCompletion?.providerReference,
+        );
+      }
       final PurchaseDetails? latest = _latestPurchases[pending.productId];
       if (latest != null && _matchesPendingAppStorePurchase(latest, pending)) {
         return latest;
@@ -546,16 +554,66 @@ class GooglePlayBillingService extends GetxService {
     return null;
   }
 
+  // Only filter candidates locally. The backend verifies both signed payloads.
+  String applePackageOffer(PurchaseDetails purchase) {
+    if (!Platform.isIOS || purchase is! SK2PurchaseDetails ||
+        (purchase.appAccountToken ?? '').isNotEmpty) return '';
+    try {
+      final parts = purchase.verificationData.serverVerificationData.split('.');
+      if (parts.length != 3) return '';
+      final data = jsonDecode(utf8.decode(
+        base64Url.decode(base64Url.normalize(parts[1])),
+      ));
+      if (data is! Map || data['offerType'] != 3 ||
+          data['transactionId'] != data['originalTransactionId']) return '';
+      return data['offerIdentifier']?.toString() ?? '';
+    } on FormatException {
+      return '';
+    }
+  }
+
+  Future<List<PurchaseDetails>> unfinishedAppleCodes() async {
+    if (!Platform.isIOS || currentAppUserId.isEmpty) return [];
+    await initialize();
+    if (!isAvailable.value) return [];
+    final transactions = await SK2Transaction.unfinishedTransactions();
+    return transactions.map(_appStorePurchaseDetails)
+        .where((p) => applePackageOffer(p).isNotEmpty).toList();
+  }
+
   Future<PurchaseDetails?> _queryUnfinishedAppStorePurchase(
-    PendingGooglePlayPurchaseModel pending,
-  ) async {
+    PendingGooglePlayPurchaseModel pending, {
+    String? verifiedTransactionId,
+  }) async {
     final List<SK2Transaction> transactions =
         await SK2Transaction.unfinishedTransactions();
     final SK2Transaction? transaction = transactions.firstWhereOrNull(
-      (SK2Transaction item) =>
-          item.productId == pending.productId &&
-          item.appAccountToken?.trim().toLowerCase() ==
-              pending.orderId.trim().toLowerCase(),
+      (SK2Transaction item) {
+        if (item.productId != pending.productId) return false;
+        final token = item.appAccountToken?.trim().toLowerCase() ?? '';
+        if (!pending.applePackageCoupon) {
+          return token == pending.orderId.trim().toLowerCase();
+        }
+        if (verifiedTransactionId != null) {
+          return item.id == verifiedTransactionId;
+        }
+        if (token.isNotEmpty && token != pending.orderId.toLowerCase()) {
+          return false;
+        }
+        // Redemption sheets may omit the order token. This only selects a
+        // candidate. The server verifies Apple's signature and offer before
+        // granting anything, and completion requires the verified transaction ID.
+        try {
+          final parts = (item.receiptData ?? '').split('.');
+          if (parts.length != 3) return false;
+          final payload = jsonDecode(utf8.decode(
+            base64Url.decode(base64Url.normalize(parts[1])),
+          ));
+          return payload is Map && payload['offerIdentifier'] == pending.offerId;
+        } on FormatException {
+          return false;
+        }
+      },
     );
     if (transaction == null) return null;
 
@@ -600,7 +658,9 @@ class GooglePlayBillingService extends GetxService {
   /// backend confirms that order is already completed, so the client can
   /// safely finish StoreKit without restoring or touching another account's
   /// transaction.
-  Future<PurchaseDetails?> queryMatchingUnfinishedAppStorePurchase() async {
+  Future<PurchaseDetails?> queryMatchingUnfinishedAppStorePurchase({
+    String verifiedTransactionId = '',
+  }) async {
     _pendingPurchaseQueryFailed = false;
     final PendingGooglePlayPurchaseModel? pending = loadPendingPurchase();
     if (!Platform.isIOS || pending == null) return null;
@@ -609,7 +669,11 @@ class GooglePlayBillingService extends GetxService {
     if (!isAvailable.value) return null;
 
     try {
-      return await _queryUnfinishedAppStorePurchase(pending);
+      if (pending.applePackageCoupon && verifiedTransactionId.isEmpty) return null;
+      return await _queryUnfinishedAppStorePurchase(
+        pending,
+        verifiedTransactionId: verifiedTransactionId,
+      );
     } catch (error, stackTrace) {
       _pendingPurchaseQueryFailed = true;
       AppLogger.log(

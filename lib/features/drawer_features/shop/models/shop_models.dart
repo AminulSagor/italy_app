@@ -423,6 +423,8 @@ class StorePackageModel {
     required this.streakProtectionMode,
     required this.protectionDurationDays,
     required this.couponEnabled,
+    this.appleCouponEnabled = false,
+    this.appleCouponOfferId = '',
     required this.sortOrder,
     this.aiVoiceSeconds = 0,
     this.storeProduct,
@@ -442,6 +444,8 @@ class StorePackageModel {
   final String streakProtectionMode;
   final int? protectionDurationDays;
   final bool couponEnabled;
+  final bool appleCouponEnabled;
+  final String appleCouponOfferId;
   final int sortOrder;
   final StoreProviderProductModel? storeProduct;
 
@@ -490,6 +494,8 @@ class StorePackageModel {
       streakProtectionMode: _string(json['streakProtectionMode']),
       protectionDurationDays: _nullableInt(json['protectionDurationDays']),
       couponEnabled: _bool(json['couponEnabled']),
+      appleCouponEnabled: _bool(json['appleCouponEnabled']),
+      appleCouponOfferId: _string(json['appleCouponOfferId']),
       sortOrder: _int(json['sortOrder']),
       aiVoiceSeconds: voiceSeconds,
       storeProduct: product.isEmpty
@@ -514,6 +520,8 @@ class StorePackageModel {
     'streakProtectionMode': streakProtectionMode,
     'protectionDurationDays': protectionDurationDays,
     'couponEnabled': couponEnabled,
+    'appleCouponEnabled': appleCouponEnabled,
+    'appleCouponOfferId': appleCouponOfferId,
     'sortOrder': sortOrder,
     'storeProduct': storeProduct?.toJson(),
   };
@@ -848,7 +856,9 @@ class CreateStoreOrderPayloadModel {
     'paymentProvider': paymentProvider,
     'productId': productId,
     'idempotencyKey': idempotencyKey,
-    if (couponCode.trim().isNotEmpty) 'couponCode': couponCode.trim(),
+    if (couponCode.trim().isNotEmpty)
+      (paymentProvider == 'app_store' ? 'appleCouponCode' : 'couponCode'):
+          couponCode.trim(),
   };
 }
 

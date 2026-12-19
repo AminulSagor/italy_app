@@ -11,6 +11,7 @@ class StoreOrderModel {
     required this.paymentAmount,
     required this.formattedPaymentAmount,
     required this.googlePlayObfuscatedAccountId,
+    this.providerReference = '',
     required this.createdAt,
   });
 
@@ -26,6 +27,7 @@ class StoreOrderModel {
   /// SHA-256 hash returned by the backend and passed to Google Play
   /// through GooglePlayPurchaseParam.applicationUserName.
   final String googlePlayObfuscatedAccountId;
+  final String providerReference;
 
   final DateTime? createdAt;
 
@@ -80,6 +82,7 @@ class StoreOrderModel {
         sortOrder: 0,
       ),
       paymentProvider: shopString(paymentJson['provider']),
+      providerReference: shopString(paymentJson['providerReference']),
       currency: shopString(pricingJson['currency'], fallback: 'EUR'),
       paymentAmount: shopDouble(pricingJson['paymentAmount']),
       formattedPaymentAmount: shopString(pricingJson['formattedPaymentAmount']),
@@ -184,6 +187,7 @@ class StorePurchaseCompletionModel {
     required this.packageName,
     required this.packageType,
     required this.creditedVoiceMinutes,
+    this.providerReference = '',
     required this.creditedTextTokens,
     required this.creditedStreakFreezes,
     required this.creditedCvCredits,
@@ -199,6 +203,7 @@ class StorePurchaseCompletionModel {
   final String packageName;
   final StorePackageType packageType;
   final int creditedVoiceMinutes;
+  final String providerReference;
   final int creditedTextTokens;
   final int creditedStreakFreezes;
   final int creditedCvCredits;
@@ -219,6 +224,7 @@ class StorePurchaseCompletionModel {
       packageName: shopString(package['name'], fallback: 'Package'),
       packageType: StorePackageType.fromApi(shopString(package['type'])),
       creditedVoiceMinutes: shopInt(credited['voiceMinutes']),
+      providerReference: shopString(shopJsonMap(order['payment'])['providerReference']),
       creditedTextTokens: shopInt(credited['textTokens']),
       creditedStreakFreezes: shopInt(credited['streakFreezes']),
       creditedCvCredits: shopInt(credited['cvCredits']),
@@ -232,6 +238,7 @@ class StorePurchaseCompletionModel {
     'message': message,
     'order': <String, dynamic>{
       'id': orderId,
+      'payment': <String, dynamic>{'providerReference': providerReference},
       'orderNumber': orderNumber,
       'status': status,
       'package': <String, dynamic>{
