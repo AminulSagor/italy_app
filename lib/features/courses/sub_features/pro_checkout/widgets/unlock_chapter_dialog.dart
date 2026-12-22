@@ -21,15 +21,27 @@ class UnlockChapterDialog extends StatelessWidget {
     required this.onMaybeLaterTap,
   });
 
+  Future<void> _openProAfterDialogCloses(BuildContext context) async {
+    final ModalRoute<dynamic>? dialogRoute = ModalRoute.of(context);
+
+    Navigator.of(context).pop();
+
+    // The popped future completes before the reverse animation. Waiting for
+    // completed guarantees that the modal barrier has also left the overlay
+    // before the order-summary route is pushed.
+    if (dialogRoute != null) {
+      await dialogRoute.completed;
+    }
+
+    onGetProTap();
+  }
+
   @override
   Widget build(BuildContext context) {
     final Size screenSize = MediaQuery.sizeOf(context);
 
     return Dialog(
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: 16.w,
-        vertical: 24.h,
-      ),
+      insetPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 24.h),
       backgroundColor: AppColors.transparent,
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -37,12 +49,8 @@ class UnlockChapterDialog extends StatelessWidget {
           maxHeight: screenSize.height * 0.9,
         ),
         child: LayoutBuilder(
-          builder: (
-              BuildContext context,
-              BoxConstraints constraints,
-              ) {
-            final bool isCompactHeight =
-                screenSize.height < 700;
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final bool isCompactHeight = screenSize.height < 700;
 
             return SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
@@ -56,19 +64,13 @@ class UnlockChapterDialog extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: AppColors.white,
-                  borderRadius: BorderRadius.circular(
-                    kProUnlockDialogRadius.r,
-                  ),
+                  borderRadius: BorderRadius.circular(kProUnlockDialogRadius.r),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
-                    _UnlockIllustration(
-                      isCompactHeight: isCompactHeight,
-                    ),
-                    SizedBox(
-                      height: isCompactHeight ? 18.h : 26.h,
-                    ),
+                    _UnlockIllustration(isCompactHeight: isCompactHeight),
+                    SizedBox(height: isCompactHeight ? 18.h : 26.h),
                     Text(
                       'unlock_this_course'.tr,
                       textAlign: TextAlign.center,
@@ -81,12 +83,11 @@ class UnlockChapterDialog extends StatelessWidget {
                     ),
                     SizedBox(height: 10.h),
                     Text(
-                      'unlock_course_access_description'.trParams(
-                        <String, String>{
-                          'coursename': courseName,
-                          'lessoncount': lessonCount.toString(),
-                        },
-                      ),
+                      'unlock_course_access_description'
+                          .trParams(<String, String>{
+                            'coursename': courseName,
+                            'lessoncount': lessonCount.toString(),
+                          }),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: AppFont.font16.sp,
@@ -95,9 +96,7 @@ class UnlockChapterDialog extends StatelessWidget {
                         height: 1.45,
                       ),
                     ),
-                    SizedBox(
-                      height: isCompactHeight ? 20.h : 26.h,
-                    ),
+                    SizedBox(height: isCompactHeight ? 20.h : 26.h),
                     _DialogBenefitWide(
                       text: 'all_chapters'.tr,
                       icon: Icons.menu_book_rounded,
@@ -111,25 +110,20 @@ class UnlockChapterDialog extends StatelessWidget {
                       iconBg: AppColors.homeLime,
                       iconColor: AppColors.primaryGreen,
                     ),
-                    SizedBox(
-                      height: isCompactHeight ? 24.h : 32.h,
-                    ),
+                    SizedBox(height: isCompactHeight ? 24.h : 32.h),
                     SizedBox(
                       width: double.infinity,
                       child: CustomButton.primary(
                         text: 'get_pro_now'.tr,
                         icon: Icons.play_arrow_rounded,
-                        onPressed: onGetProTap,
+                        onPressed: () => _openProAfterDialogCloses(context),
                       ),
                     ),
                     SizedBox(height: 14.h),
                     TextButton(
                       onPressed: onMaybeLaterTap,
                       style: TextButton.styleFrom(
-                        minimumSize: Size(
-                          double.infinity,
-                          44.h,
-                        ),
+                        minimumSize: Size(double.infinity, 44.h),
                         padding: EdgeInsets.symmetric(
                           horizontal: 12.w,
                           vertical: 8.h,
@@ -157,22 +151,17 @@ class UnlockChapterDialog extends StatelessWidget {
 }
 
 class _UnlockIllustration extends StatelessWidget {
-  const _UnlockIllustration({
-    required this.isCompactHeight,
-  });
+  const _UnlockIllustration({required this.isCompactHeight});
 
   final bool isCompactHeight;
 
   @override
   Widget build(BuildContext context) {
-    final double wrapperWidth =
-    isCompactHeight ? 116.w : 132.w;
+    final double wrapperWidth = isCompactHeight ? 116.w : 132.w;
 
-    final double wrapperHeight =
-    isCompactHeight ? 104.h : 120.h;
+    final double wrapperHeight = isCompactHeight ? 104.h : 120.h;
 
-    final double circleSize =
-    isCompactHeight ? 92.w : 108.w;
+    final double circleSize = isCompactHeight ? 92.w : 108.w;
 
     return SizedBox(
       width: wrapperWidth,
@@ -189,9 +178,7 @@ class _UnlockIllustration extends StatelessWidget {
               shape: BoxShape.circle,
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: AppColors.homeLime.withValues(
-                    alpha: 0.22,
-                  ),
+                  color: AppColors.homeLime.withValues(alpha: 0.22),
                   blurRadius: 34.r,
                   spreadRadius: 12.r,
                 ),
@@ -212,10 +199,7 @@ class _UnlockIllustration extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.primaryGreen,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.white,
-                  width: 4.w,
-                ),
+                border: Border.all(color: AppColors.white, width: 4.w),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
                     color: AppColors.homeNeutralShadow,
@@ -254,15 +238,10 @@ class _DialogBenefitWide extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(
-        horizontal: 16.w,
-        vertical: 14.h,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
       decoration: BoxDecoration(
         color: AppColors.proBenefitBg,
-        borderRadius: BorderRadius.circular(
-          kHomePillRadius.r,
-        ),
+        borderRadius: BorderRadius.circular(kHomePillRadius.r),
       ),
       child: Row(
         children: <Widget>[
@@ -270,15 +249,8 @@ class _DialogBenefitWide extends StatelessWidget {
             width: 40.w,
             height: 40.w,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: iconBg,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
-              color: iconColor,
-              size: 20.w,
-            ),
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
+            child: Icon(icon, color: iconColor, size: 20.w),
           ),
           SizedBox(width: 14.w),
           Expanded(

@@ -32,15 +32,7 @@ class CourseDetailView extends GetView<CourseDetailController> {
       UnlockChapterDialog(
         courseName: controller.detail.value?.title ?? controller.course.title,
         lessonCount: controller.detail.value?.lessonCount ?? 0,
-        onGetProTap: () {
-          if (Get.isDialogOpen ?? false) {
-            Get.back<void>();
-          }
-          Future<void>.delayed(
-            const Duration(milliseconds: 100),
-            controller.openProOrderSummary,
-          );
-        },
+        onGetProTap: controller.openProOrderSummary,
         onMaybeLaterTap: () => Get.back<void>(),
       ),
       barrierColor: AppColors.black.withValues(alpha: 0.34),
@@ -87,7 +79,7 @@ class CourseDetailView extends GetView<CourseDetailController> {
             return _DeviceAccessBlocked(
               access: controller.deviceAccess.value,
               isRequesting: controller.isRequestingDeviceAccess.value,
-              onBack: () => Get.back<void>(),
+              onBack: controller.closeCourseDetail,
               onRequest: controller.requestDeviceAccess,
               onRetry: controller.loadDetail,
             );
@@ -96,7 +88,7 @@ class CourseDetailView extends GetView<CourseDetailController> {
           if (accessState == CourseDeviceAccessState.error) {
             return _DeviceAccessError(
               message: controller.deviceAccessError.value,
-              onBack: () => Get.back<void>(),
+              onBack: controller.closeCourseDetail,
               onRetry: controller.loadDetail,
             );
           }
@@ -135,7 +127,7 @@ class CourseDetailView extends GetView<CourseDetailController> {
                   child: CourseDetailHeader(
                     title: detail.title,
                     progressLabel: detail.progressLabel,
-                    onBackTap: () => Get.back<void>(),
+                    onBackTap: controller.closeCourseDetail,
                   ),
                 ),
               ),

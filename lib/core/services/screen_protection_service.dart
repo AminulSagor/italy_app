@@ -7,6 +7,8 @@ import 'package:screen_protector/screen_protector.dart';
 import 'ios_runtime_configuration_service.dart';
 
 class ScreenProtectionService extends GetxService {
+  static const Duration _iosRouteDisableDelay = Duration(milliseconds: 450);
+
   bool _isProtected = false;
   bool _appliedProtection = false;
   String _protectionReason = 'route_change';
@@ -32,24 +34,17 @@ class ScreenProtectionService extends GetxService {
     if (Platform.isIOS &&
         isCourseRoute &&
         Get.isRegistered<IosRuntimeConfigurationService>()) {
-      unawaited(
-        Get.find<IosRuntimeConfigurationService>().refreshIfStale(),
-      );
+      unawaited(Get.find<IosRuntimeConfigurationService>().refreshIfStale());
     }
 
     await _setProtection(shouldProtect, reason: 'route_change');
   }
 
-  Future<void> enable() =>
-      _setProtection(true, reason: 'explicit_enable');
+  Future<void> enable() => _setProtection(true, reason: 'explicit_enable');
 
-  Future<void> disable() =>
-      _setProtection(false, reason: 'explicit_disable');
+  Future<void> disable() => _setProtection(false, reason: 'explicit_disable');
 
-  Future<void> _setProtection(
-    bool shouldProtect, {
-    required String reason,
-  }) {
+  Future<void> _setProtection(bool shouldProtect, {required String reason}) {
     _isProtected = shouldProtect;
     _protectionReason = reason;
     _protectionTransition = _protectionTransition
@@ -69,6 +64,32 @@ class ScreenProtectionService extends GetxService {
           Get.isRegistered<IosRuntimeConfigurationService>()
           ? Get.find<IosRuntimeConfigurationService>()
           : null;
+
+      if (Platform.isIOS && !shouldProtect && reason == 'route_change') {
+        diagnostics?.recordDiagnostic(
+          'screen_protection',
+          'protection_disable_deferred',
+          'started',
+          attributes: <String, Object?>{
+            'reason': reason,
+            'delay_ms': _iosRouteDisableDelay.inMilliseconds,
+          },
+        );
+        await Future<void>.delayed(_iosRouteDisableDelay);
+
+        // A newer route may require protection again while the pop animation
+        // is settling. Never apply the stale disable in that case.
+        if (_isProtected != shouldProtect) {
+          diagnostics?.recordDiagnostic(
+            'screen_protection',
+            'protection_disable_deferred',
+            'superseded',
+            attributes: <String, Object?>{'reason': reason},
+          );
+          continue;
+        }
+      }
+
       diagnostics?.recordDiagnostic(
         'screen_protection',
         shouldProtect
@@ -90,6 +111,11 @@ class ScreenProtectionService extends GetxService {
           'success',
           attributes: <String, Object?>{'reason': reason},
         );
+        if (Platform.isIOS && !shouldProtect) {
+          diagnostics?.recordRenderingSnapshots(
+            'route_screenshot_protection_disabled',
+          );
+        }
       } catch (_) {
         diagnostics?.recordDiagnostic(
           'screen_protection',

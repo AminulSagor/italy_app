@@ -43,7 +43,7 @@ class ProCheckoutView extends GetView<ProCheckoutController> {
               children: <Widget>[
                 ProBackHeader(
                   title: 'gen_checkout'.tr,
-                  onBackTap: () => Get.back<void>(),
+                  onBackTap: controller.closeProPage,
                 ),
                 SizedBox(height: 20.h),
                 CheckoutProductCard(

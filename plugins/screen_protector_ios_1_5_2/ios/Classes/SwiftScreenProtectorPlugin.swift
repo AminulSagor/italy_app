@@ -188,12 +188,7 @@ private extension SwiftScreenProtectorPlugin {
         case .preventScreenshotOff:
             isPreventScreenshotEnabled = false
             isScreenshotProtectionSuspended = false
-            disableScreenshotProtection()
-            emitDiagnostic(
-                event: "screenshot_protection_disabled",
-                status: "success"
-            )
-            result(true)
+            disableScreenshotProtectionWithSurfaceRecovery(result: result)
             break
         case .preventScreenRecordOn:
             updateFlutterWindowIfNeeded()
@@ -355,6 +350,170 @@ private extension SwiftScreenProtectorPlugin {
         }
 
         protectedRootView = nil
+    }
+
+    /// ScreenProtectorKit can collapse the FlutterView while removing its
+    /// secure hierarchy. This is the same UIKit failure that can happen after
+    /// dismissing a rewarded ad, so recover it by replacing only the Flutter
+    /// controller while preserving the running engine and Dart navigation.
+    func disableScreenshotProtectionWithSurfaceRecovery(
+        result: @escaping FlutterResult
+    ) {
+        captureRenderingSnapshot(trigger: "before_protection_disable")
+        let oldRootView = protectedRootView ?? rootViewResolver.resolveTarget()?.rootView
+        disableScreenshotProtection()
+
+        guard let oldRootView else {
+            emitDiagnostic(
+                event: "screenshot_protection_disabled",
+                status: "success_without_flutter_surface"
+            )
+            result(true)
+            return
+        }
+
+        // Removing the secure UITextField hierarchy completes on a later run
+        // loop. Inspect the resulting surface only after UIKit has settled.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else {
+                result(false)
+                return
+            }
+
+            if
+                let target = self.rootViewResolver.resolveTarget(),
+                self.hasValidGeometry(target.rootView)
+            {
+                self.finishScreenshotProtectionDisable(
+                    target: target,
+                    recoveryStrategy: "existing_flutter_surface",
+                    result: result
+                )
+                return
+            }
+
+            let startedAt = CACurrentMediaTime()
+            self.emitDiagnostic(
+                event: "flutter_surface_collapse_detected",
+                status: "repair_required_after_protection_disable",
+                attributes: [
+                    "old_root_identity": self.objectIdentity(oldRootView),
+                ]
+            )
+            self.captureRenderingSnapshot(
+                trigger: "before_protection_disable_controller_reattach"
+            )
+            NotificationCenter.default.post(
+                name: Self.flutterRootControllerRepairRequestNotification,
+                object: nil,
+                userInfo: [
+                    "reason": "zero_sized_flutter_view_after_protection_disable",
+                    "oldRootIdentity": self.objectIdentity(oldRootView),
+                ]
+            )
+            self.pollForSurfaceAfterProtectionDisable(
+                oldRootView: oldRootView,
+                attempt: 1,
+                maximumAttempts: 30,
+                startedAt: startedAt,
+                result: result
+            )
+        }
+    }
+
+    func pollForSurfaceAfterProtectionDisable(
+        oldRootView: UIView,
+        attempt: Int,
+        maximumAttempts: Int,
+        startedAt: CFTimeInterval,
+        result: @escaping FlutterResult
+    ) {
+        let target = rootViewResolver.resolveTarget()
+        let rootWasReplaced = target.map { $0.rootView !== oldRootView } ?? false
+        let geometryReady = target.map { hasValidGeometry($0.rootView) } ?? false
+        let elapsedMilliseconds = Int(
+            (CACurrentMediaTime() - startedAt) * 1_000
+        )
+
+        if let target, rootWasReplaced, geometryReady {
+            // Drop any stale ScreenProtectorKit reference to the discarded
+            // surface. The replacement must remain unprotected on this route.
+            protectKit.disablePreventScreenshot()
+            protectedRootView = nil
+            finishScreenshotProtectionDisable(
+                target: target,
+                recoveryStrategy: "flutter_controller_reattach",
+                result: result
+            )
+            return
+        }
+
+        if attempt >= maximumAttempts {
+            emitDiagnostic(
+                event: "protection_disable_surface_recovery",
+                status: "timed_out",
+                attributes: [
+                    "attempts": attempt,
+                    "elapsed_ms": elapsedMilliseconds,
+                    "root_was_replaced": rootWasReplaced,
+                    "geometry_ready": geometryReady,
+                    "old_root_identity": objectIdentity(oldRootView),
+                    "current_root_identity": target.map {
+                        objectIdentity($0.rootView)
+                    } ?? "missing",
+                ]
+            )
+            captureRenderingSnapshot(
+                trigger: "protection_disable_surface_recovery_timeout"
+            )
+            result(false)
+            return
+        }
+
+        if attempt == 1 || attempt % 5 == 0 {
+            emitDiagnostic(
+                event: "protection_disable_surface_recovery",
+                status: "waiting_for_surface",
+                attributes: [
+                    "attempt": attempt,
+                    "elapsed_ms": elapsedMilliseconds,
+                    "root_was_replaced": rootWasReplaced,
+                    "geometry_ready": geometryReady,
+                ]
+            )
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else {
+                result(false)
+                return
+            }
+            self.pollForSurfaceAfterProtectionDisable(
+                oldRootView: oldRootView,
+                attempt: attempt + 1,
+                maximumAttempts: maximumAttempts,
+                startedAt: startedAt,
+                result: result
+            )
+        }
+    }
+
+    func finishScreenshotProtectionDisable(
+        target: (rootView: UIView, window: UIWindow),
+        recoveryStrategy: String,
+        result: @escaping FlutterResult
+    ) {
+        let surfaceReady = hasValidGeometry(target.rootView)
+        emitDiagnostic(
+            event: "screenshot_protection_disabled",
+            status: surfaceReady ? "success" : "failure",
+            attributes: geometryAttributes(
+                rootView: target.rootView,
+                window: target.window,
+                additional: ["recovery_strategy": recoveryStrategy]
+            )
+        )
+        captureRenderingSnapshot(trigger: "after_protection_disable")
+        result(surfaceReady)
     }
 
     func resumeScreenshotProtectionAfterNativeOverlay(

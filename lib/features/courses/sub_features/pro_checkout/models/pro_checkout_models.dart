@@ -286,6 +286,7 @@ class ProPendingGooglePlayPurchaseModel {
     required this.provider,
     required this.providerProductId,
     required this.offerType,
+    this.offerId = '',
     required this.obfuscatedAccountId,
     required this.createdAt,
   });
@@ -298,6 +299,7 @@ class ProPendingGooglePlayPurchaseModel {
   final String provider;
   final String providerProductId;
   final String offerType;
+  final String offerId;
   final String obfuscatedAccountId;
   final DateTime createdAt;
 
@@ -313,6 +315,7 @@ class ProPendingGooglePlayPurchaseModel {
       provider: _stringValue(json['provider'], fallback: 'google_play'),
       providerProductId: _stringValue(json['providerProductId']),
       offerType: _stringValue(json['offerType']),
+      offerId: _stringValue(json['offerId']),
       obfuscatedAccountId: _stringValue(json['obfuscatedAccountId']),
       createdAt:
           DateTime.tryParse(_stringValue(json['createdAt']))?.toLocal() ??
@@ -329,6 +332,7 @@ class ProPendingGooglePlayPurchaseModel {
     'provider': provider,
     'providerProductId': providerProductId,
     'offerType': offerType,
+    'offerId': offerId,
     'obfuscatedAccountId': obfuscatedAccountId,
     'createdAt': createdAt.toUtc().toIso8601String(),
   };
@@ -342,6 +346,7 @@ class ProPendingGooglePlayPurchaseModel {
     String? provider,
     String? providerProductId,
     String? offerType,
+    String? offerId,
     String? obfuscatedAccountId,
     DateTime? createdAt,
   }) {
@@ -354,6 +359,7 @@ class ProPendingGooglePlayPurchaseModel {
       provider: provider ?? this.provider,
       providerProductId: providerProductId ?? this.providerProductId,
       offerType: offerType ?? this.offerType,
+      offerId: offerId ?? this.offerId,
       obfuscatedAccountId: obfuscatedAccountId ?? this.obfuscatedAccountId,
       createdAt: createdAt ?? this.createdAt,
     );

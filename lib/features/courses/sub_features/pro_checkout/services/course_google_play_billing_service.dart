@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:get/get.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
@@ -24,6 +25,9 @@ class CourseGooglePlayBillingService extends GetxService {
   static const String _legacyPendingKey = 'course_pending_google_play_purchase';
 
   static final RegExp _sha256Pattern = RegExp(r'^[a-f0-9]{64}$');
+  static const MethodChannel _storeKit2Channel = MethodChannel(
+    'com.italirpothe/course_storekit2',
+  );
 
   final StorageService _storageService;
   final UserSessionController _userSessionController;
@@ -50,6 +54,8 @@ class CourseGooglePlayBillingService extends GetxService {
   String get _storeName => Platform.isIOS ? 'App Store' : 'Google Play';
 
   String get localizedPrice => _productDetails?.price ?? '';
+
+  double get localizedRawPrice => _productDetails?.rawPrice ?? 0;
 
   String get localizedTitle => _productDetails?.title.trim() ?? '';
 
@@ -388,6 +394,16 @@ class CourseGooglePlayBillingService extends GetxService {
     if (!isAvailable.value) return null;
     try {
       final PurchaseDetails? latest = _latestPurchases[pending.productId];
+      if (pending.offerType == 'offer_code') {
+        if (latest != null && _matchesOfferCodePurchase(latest, pending)) {
+          return latest;
+        }
+        final List<PurchaseDetails> candidates = await _offerCodeTransactions();
+        return candidates.firstWhereOrNull(
+          (PurchaseDetails purchase) =>
+              _matchesOfferCodePurchase(purchase, pending),
+        );
+      }
       if (latest is SK2PurchaseDetails &&
           latest.appAccountToken?.trim().toLowerCase() ==
               pending.orderId.trim().toLowerCase()) {
@@ -442,28 +458,119 @@ class CourseGooglePlayBillingService extends GetxService {
     }
   }
 
-  Future<List<PurchaseDetails>> queryUnfinishedAppStorePurchases() async {
+  /// Redemption sheets may complete while Dart is paused. Read every verified
+  /// StoreKit 2 source; the backend still verifies the signed transaction.
+  Future<List<PurchaseDetails>> queryAppStoreOfferCodeTransactions() async {
     if (!Platform.isIOS) return const <PurchaseDetails>[];
-
     await initialize();
-    final List<SK2Transaction> transactions =
+    return _offerCodeTransactions();
+  }
+
+  Future<List<PurchaseDetails>> _offerCodeTransactions() async {
+    final List<SK2Transaction> unfinished =
         await SK2Transaction.unfinishedTransactions();
-    return transactions
-        .map(
-          (SK2Transaction transaction) => SK2PurchaseDetails(
-            productID: transaction.productId,
-            purchaseID: transaction.id,
-            verificationData: PurchaseVerificationData(
-              localVerificationData: transaction.jsonRepresentation ?? '',
-              serverVerificationData: transaction.receiptData ?? '',
-              source: 'app_store',
-            ),
-            transactionDate: transaction.purchaseDate,
-            status: PurchaseStatus.purchased,
-            appAccountToken: transaction.appAccountToken,
-          ),
-        )
-        .toList(growable: false);
+    final List<SK2Transaction> history = await SK2Transaction.transactions();
+    final List<SK2Transaction> entitlements = await _currentEntitlements();
+    final Map<String, SK2Transaction> unique = <String, SK2Transaction>{};
+    for (final SK2Transaction item in <SK2Transaction>[
+      ...unfinished,
+      ...entitlements,
+      ...history,
+    ]) {
+      unique[item.id] = item;
+    }
+    return unique.values.map(_purchaseDetails).toList(growable: false);
+  }
+
+  Future<List<SK2Transaction>> _currentEntitlements() async {
+    try {
+      final List<dynamic>? raw = await _storeKit2Channel
+          .invokeListMethod<dynamic>('currentEntitlements');
+      return (raw ?? const <dynamic>[])
+          .whereType<Map>()
+          .map((Map<dynamic, dynamic> value) {
+            final Map<String, dynamic> item = Map<String, dynamic>.from(value);
+            return SK2Transaction(
+              id: item['id']?.toString() ?? '',
+              originalId: item['originalId']?.toString() ?? '',
+              productId: item['productId']?.toString() ?? '',
+              purchaseDate: item['purchaseDate']?.toString() ?? '',
+              appAccountToken: item['appAccountToken']?.toString(),
+              receiptData: item['signedTransactionInfo']?.toString(),
+            );
+          })
+          .where((SK2Transaction item) => item.id.isNotEmpty)
+          .toList(growable: false);
+    } on PlatformException catch (error, stackTrace) {
+      AppLogger.log(
+        'Could not query current StoreKit entitlements.',
+        name: 'CourseGooglePlayBillingService',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return const <SK2Transaction>[];
+    }
+  }
+
+  SK2PurchaseDetails _purchaseDetails(SK2Transaction transaction) {
+    return SK2PurchaseDetails(
+      productID: transaction.productId,
+      purchaseID: transaction.id,
+      verificationData: PurchaseVerificationData(
+        localVerificationData: transaction.jsonRepresentation ?? '',
+        serverVerificationData: transaction.receiptData ?? '',
+        source: 'app_store',
+      ),
+      transactionDate: transaction.purchaseDate,
+      status: PurchaseStatus.purchased,
+      appAccountToken: transaction.appAccountToken,
+    );
+  }
+
+  bool _matchesOfferCodePurchase(
+    PurchaseDetails purchase,
+    ProPendingGooglePlayPurchaseModel pending,
+  ) {
+    if (purchase.productID != pending.productId ||
+        purchase.status != PurchaseStatus.purchased &&
+            purchase.status != PurchaseStatus.restored) {
+      return false;
+    }
+    if (purchase is SK2PurchaseDetails) {
+      final String token = purchase.appAccountToken?.trim().toLowerCase() ?? '';
+      if (token.isNotEmpty && token != pending.orderId.toLowerCase()) {
+        return false;
+      }
+    }
+    final Map<String, dynamic>? payload = _signedPayload(purchase);
+    if (payload == null || payload['offerType'] != 3) return false;
+    final String actualOffer = payload['offerIdentifier']?.toString() ?? '';
+    if (pending.offerId.isNotEmpty && actualOffer != pending.offerId) {
+      return false;
+    }
+    final int purchaseMs =
+        int.tryParse(payload['purchaseDate']?.toString() ?? '') ?? 0;
+    return purchaseMs == 0 ||
+        purchaseMs >=
+            pending.createdAt
+                .subtract(const Duration(minutes: 2))
+                .millisecondsSinceEpoch;
+  }
+
+  Map<String, dynamic>? _signedPayload(PurchaseDetails purchase) {
+    try {
+      final List<String> parts = purchase
+          .verificationData
+          .serverVerificationData
+          .split('.');
+      if (parts.length != 3) return null;
+      final dynamic decoded = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> finishVerifiedPurchase(PurchaseDetails purchase) async {

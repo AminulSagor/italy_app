@@ -60,7 +60,7 @@ class ProOrderSummaryView extends GetView<ProCheckoutController> {
                       children: <Widget>[
                         ProBackHeader(
                           title: 'gen_order_summary'.tr,
-                          onBackTap: () => Get.back<void>(),
+                          onBackTap: controller.closeProPage,
                         ),
                         SizedBox(height: 18.h),
 

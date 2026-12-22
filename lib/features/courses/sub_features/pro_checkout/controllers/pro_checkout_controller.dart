@@ -18,6 +18,7 @@ import '../../../../../routes/app_route_arguments.dart';
 import '../../../../../routes/app_routes.dart';
 import '../models/pro_checkout_models.dart';
 import '../services/course_google_play_billing_service.dart';
+import '../services/course_store_price_formatter.dart';
 import '../services/pro_checkout_api_service.dart';
 
 class ProCheckoutController extends GetxController with WidgetsBindingObserver {
@@ -77,6 +78,7 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
   bool _billingFlowActive = false;
   bool _resumeCheckRunning = false;
   bool _didNavigateAfterPurchase = false;
+  bool _backNavigationInProgress = false;
   ProPurchaseOutcome? _lastOutcome;
   final Map<String, Completer<void>> _processingPurchases =
       <String, Completer<void>>{};
@@ -167,7 +169,7 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
         selectedCurrency.value = ProCurrency.eur;
       }
       if (currentOrder.storeProduct.offerType == 'offer_code') {
-        order.value = currentOrder;
+        order.value = _withLocalizedOfferPrice(currentOrder);
       } else if (localizedPrice.isNotEmpty) {
         final String previousLocalizedPrice =
             selectedCurrency.value == ProCurrency.bdt
@@ -197,6 +199,30 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
     } finally {
       isPreparingGooglePlay.value = false;
     }
+  }
+
+  ProOrderModel _withLocalizedOfferPrice(ProOrderModel currentOrder) {
+    final double regular = _billingService.localizedRawPrice;
+    final String currency = _billingService.localizedCurrencyCode;
+    final String? discounted = localizedCourseOfferPrice(
+      storeRegularPrice: regular,
+      quotedRegularPrice: currentOrder.plan.eurOldPrice,
+      quotedDiscountPrice: currentOrder.plan.eurPrice,
+      currencyCode: currency,
+    );
+    if (discounted == null) {
+      return currentOrder;
+    }
+    final String regularLabel = _billingService.localizedPrice;
+    return currentOrder.copyWith(
+      plan: currentOrder.plan.copyWith(
+        eurPrice: discounted,
+        eurOldPrice: regularLabel,
+        bdtPrice: discounted,
+        bdtOldPrice: regularLabel,
+        discountLabel: currentOrder.couponCode,
+      ),
+    );
   }
 
   Future<void> applyCoupon() async {
@@ -483,6 +509,33 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
     );
   }
 
+  void closeProPage() {
+    if (_backNavigationInProgress) {
+      AppLogger.log(
+        '[IOS_BLACK_SCREEN][pro_navigation] event=back_ignored '
+        'status=blocked attributes={current_route: ${Get.currentRoute}, '
+        'previous_route: ${Get.previousRoute}, course_id: $courseId}',
+        name: 'ProCheckoutController',
+      );
+      return;
+    }
+
+    _backNavigationInProgress = true;
+    AppLogger.log(
+      '[IOS_BLACK_SCREEN][pro_navigation] event=back_requested '
+      'status=started attributes={current_route: ${Get.currentRoute}, '
+      'previous_route: ${Get.previousRoute}, course_id: $courseId}',
+      name: 'ProCheckoutController',
+    );
+    Get.back<void>();
+
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 900), () {
+        _backNavigationInProgress = false;
+      }),
+    );
+  }
+
   Future<void> completePurchase(String controllerTag) async {
     final ProOrderModel? currentOrder = order.value;
     if (isPurchasing.value || currentOrder == null) return;
@@ -551,11 +604,15 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
           return;
         }
         if (Platform.isIOS) {
-          Get.snackbar(
-            'Payment Pending',
-            'The App Store purchase is still being checked. Please try again shortly.',
-          );
-          return;
+          if (await _canReplaceStaleOfferCodeOrder(existing)) {
+            await _billingService.clearPendingPurchase();
+          } else {
+            Get.snackbar(
+              'Payment Pending',
+              'The App Store purchase is still being checked. Please try again shortly.',
+            );
+            return;
+          }
         }
         await _billingService.clearPendingPurchase();
       }
@@ -658,6 +715,33 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
     if (purchase == null) return false;
     await _handlePurchase(purchase);
     return true;
+  }
+
+  Future<bool> _canReplaceStaleOfferCodeOrder(
+    ProPendingGooglePlayPurchaseModel pending,
+  ) async {
+    if (pending.offerType != 'offer_code' ||
+        DateTime.now().difference(pending.createdAt) <=
+            const Duration(minutes: 2)) {
+      return false;
+    }
+    try {
+      final String status = await _proCheckoutApiService.pendingOrderStatus(
+        pending.orderId,
+      );
+      // A paid order is recovered, never replaced. Processing may still be
+      // completing server-side. Pending/terminal orders are safe to replace
+      // only after every verified StoreKit source returned no transaction.
+      return status == 'pending' || status == 'cancelled' || status == 'failed';
+    } catch (error, stackTrace) {
+      AppLogger.log(
+        'Could not confirm whether the stale course order is replaceable.',
+        name: 'ProCheckoutController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return false;
+    }
   }
 
   Future<void> _reconcileReturnedBillingFlow() async {

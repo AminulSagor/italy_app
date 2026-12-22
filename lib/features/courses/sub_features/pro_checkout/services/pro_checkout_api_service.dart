@@ -195,6 +195,7 @@ class ProCheckoutApiService {
       provider: order.storeProduct.provider,
       providerProductId: order.selectedProviderProductId,
       offerType: order.storeProduct.offerType,
+      offerId: order.storeProduct.offerId,
       obfuscatedAccountId: obfuscatedAccountId,
       createdAt: DateTime.now(),
     );
@@ -262,7 +263,7 @@ class ProCheckoutApiService {
         'productId': pending.productId,
         'transactionId': transactionId,
         'signedTransactionInfo': signedTransactionInfo,
-        'pendingOrderId': pending.orderId,
+        if (pending.offerId.isNotEmpty) 'pendingOrderId': pending.orderId,
       },
     );
     final Map<String, dynamic> body = _responseMap(response);
@@ -357,6 +358,13 @@ class ProCheckoutApiService {
     await _apiClient.dio.get('/course-commerce/orders/${pending.orderId}');
 
     return true;
+  }
+
+  Future<String> pendingOrderStatus(String orderId) async {
+    final Response<dynamic> response = await _apiClient.dio.get(
+      '/course-commerce/orders/$orderId',
+    );
+    return _stringValue(_responseMap(response)['status']).toLowerCase();
   }
 
   Future<ProPurchaseResultModel?> recoverCompletedOrder({

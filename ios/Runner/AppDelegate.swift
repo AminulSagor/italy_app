@@ -3,6 +3,7 @@ import AppTrackingTransparency
 import CallKit
 import Flutter
 import PushKit
+import StoreKit
 import UIKit
 import flutter_callkit_incoming
 #if canImport(FBAudienceNetwork)
@@ -22,6 +23,7 @@ import FBAudienceNetwork
   private var advertisingPrivacyChannel: FlutterMethodChannel?
   private var callAudioSessionCoordinator: CallAudioSessionCoordinator?
   private var courseDeviceAttestationPlugin: CourseDeviceAttestationPlugin?
+  private var courseStoreKitChannel: FlutterMethodChannel?
   private var voipRegistry: PKPushRegistry?
 
   override func application(
@@ -66,12 +68,49 @@ import FBAudienceNetwork
     courseDeviceAttestationPlugin = CourseDeviceAttestationPlugin(
       messenger: engine.binaryMessenger
     )
+    configureCourseStoreKitChannel(messenger: engine.binaryMessenger)
     callAudioSessionCoordinator = CallAudioSessionCoordinator(
       messenger: engine.binaryMessenger
     )
     NSLog("[CallLifecycle] explicit Flutter engine started")
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func configureCourseStoreKitChannel(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(
+      name: "com.italirpothe/course_storekit2",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "currentEntitlements" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard #available(iOS 15.0, *) else {
+        result([])
+        return
+      }
+      Task {
+        var transactions: [[String: Any]] = []
+        for await verification in Transaction.currentEntitlements {
+          guard case .verified(let transaction) = verification else { continue }
+          var value: [String: Any] = [
+            "id": String(transaction.id),
+            "originalId": String(transaction.originalID),
+            "productId": transaction.productID,
+            "purchaseDate": ISO8601DateFormatter().string(from: transaction.purchaseDate),
+            "signedTransactionInfo": verification.jwsRepresentation,
+          ]
+          if let appAccountToken = transaction.appAccountToken {
+            value["appAccountToken"] = appAccountToken.uuidString
+          }
+          transactions.append(value)
+        }
+        await MainActor.run { result(transactions) }
+      }
+    }
+    courseStoreKitChannel = channel
   }
 
   private func configureAdvertisingPrivacyChannel(messenger: FlutterBinaryMessenger) {

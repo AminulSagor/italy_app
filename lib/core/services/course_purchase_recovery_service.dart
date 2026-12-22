@@ -287,7 +287,7 @@ class CoursePurchaseRecoveryService extends GetxService
 
   Future<void> _recoverExternalAppStoreOfferCodes() async {
     final List<PurchaseDetails> purchases = await _billingService
-        .queryUnfinishedAppStorePurchases();
+        .queryAppStoreOfferCodeTransactions();
 
     for (final PurchaseDetails purchase in purchases) {
       final String signedTransactionInfo = _purchaseToken(purchase);

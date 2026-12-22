@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import '../../../core/services/api_error_handler.dart';
+import '../../../core/utils/app_logger.dart';
 import '../../../routes/app_route_arguments.dart';
 import '../../../routes/app_routes.dart';
 import '../models/course_device_access_models.dart';
@@ -44,6 +45,7 @@ class CourseDetailController extends GetxController {
   final RxString deviceAccessError = ''.obs;
   final RxBool isRequestingDeviceAccess = false.obs;
   bool _didResumeChapter = false;
+  DateTime? _ignoreBackUntil;
 
   @override
   void onInit() {
@@ -194,7 +196,7 @@ class CourseDetailController extends GetxController {
     final String tag =
         'pro_checkout_${course.id}_${DateTime.now().millisecondsSinceEpoch}';
 
-    await Get.toNamed(
+    await Get.toNamed<void>(
       AppRoutes.proOrderSummary,
       arguments: ProOrderSummaryRouteArguments(
         controllerTag: tag,
@@ -204,6 +206,37 @@ class CourseDetailController extends GetxController {
         lessonCount: detail.value?.lessonCount ?? 0,
       ),
     );
+
+    // A rapid second tap can otherwise land on the course header while the
+    // Pro route is finishing its reverse transition and pop both routes.
+    _ignoreBackUntil = DateTime.now().add(const Duration(milliseconds: 650));
+    AppLogger.log(
+      '[IOS_BLACK_SCREEN][course_navigation] event=pro_route_closed '
+      'status=success attributes={current_route: ${Get.currentRoute}, '
+      'previous_route: ${Get.previousRoute}, course_id: ${course.id}}',
+      name: 'CourseDetailController',
+    );
+  }
+
+  void closeCourseDetail() {
+    final DateTime? ignoreUntil = _ignoreBackUntil;
+    if (ignoreUntil != null && DateTime.now().isBefore(ignoreUntil)) {
+      AppLogger.log(
+        '[IOS_BLACK_SCREEN][course_navigation] event=back_ignored '
+        'status=blocked attributes={current_route: ${Get.currentRoute}, '
+        'previous_route: ${Get.previousRoute}, course_id: ${course.id}}',
+        name: 'CourseDetailController',
+      );
+      return;
+    }
+
+    AppLogger.log(
+      '[IOS_BLACK_SCREEN][course_navigation] event=back_requested '
+      'status=started attributes={current_route: ${Get.currentRoute}, '
+      'previous_route: ${Get.previousRoute}, course_id: ${course.id}}',
+      name: 'CourseDetailController',
+    );
+    Get.back<void>();
   }
 
   Future<void> openFinalExam() async {
