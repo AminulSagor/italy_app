@@ -1,6 +1,8 @@
 // Cleaned and synchronized application translations.
 // All locale maps contain the same keys; placeholders are preserved.
 import 'cv_builder_translations.dart';
+import 'home_redesign_translations.dart';
+import 'streak_translations.dart';
 
 const Map<String, Map<String, String>>
 appTranslations = <String, Map<String, String>>{
@@ -12,6 +14,8 @@ appTranslations = <String, Map<String, String>>{
         '@remaining of @max free attempts remaining',
     'level_test_paid_access': 'Paid AI credit: level test available',
     ...cvBuilderEnTranslations,
+    ...homeRedesignEnTranslations,
+    ...streakEnTranslations,
     'requires_video_percent': 'Requires watching @percent% of the video',
     'vocabulary_list_mode': 'List Mode',
     'vocabulary_flashcard_mode': 'Flashcard',
@@ -2688,6 +2692,8 @@ appTranslations = <String, Map<String, String>>{
         '@maxটির মধ্যে @remainingটি ফ্রি চেষ্টা বাকি',
     'level_test_paid_access': 'পেইড AI ক্রেডিট: লেভেল টেস্ট চালু আছে',
     ...cvBuilderBnTranslations,
+    ...homeRedesignBnTranslations,
+    ...streakBnTranslations,
     'cv_chat_assistant_title': 'সিভি অ্যাসিস্ট্যান্ট',
     'cv_chat_reviewing_information': 'আপনার সিভির তথ্য পর্যালোচনা করা হচ্ছে…',
 
@@ -5383,6 +5389,8 @@ appTranslations = <String, Map<String, String>>{
         '@remaining tentativi gratuiti su @max rimasti',
     'level_test_paid_access': 'Credito AI a pagamento: test disponibile',
     ...cvBuilderItTranslations,
+    ...homeRedesignItTranslations,
+    ...streakItTranslations,
     'requires_video_percent': 'Richiede la visione del @percent% del video',
     'vocabulary_list_mode': 'Modalità lista',
     'vocabulary_flashcard_mode': 'Flashcard',

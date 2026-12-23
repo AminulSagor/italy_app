@@ -34,12 +34,14 @@ class CulturalTipCard extends StatelessWidget {
                 size: kHomeTopIconSize.w,
               ),
               SizedBox(width: 12.w),
-              Text(
-                tip.title,
-                style: TextStyle(
-                  fontSize: AppFont.font13.sp,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.primaryGreen,
+              Expanded(
+                child: Text(
+                  tip.title,
+                  style: TextStyle(
+                    fontSize: AppFont.font13.sp,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.primaryGreen,
+                  ),
                 ),
               ),
             ],

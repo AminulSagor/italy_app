@@ -107,4 +107,14 @@ class JobSentencesApiService {
 
     return ChapterVideoAccessModel.fromJson(_responseMap(response));
   }
+
+  Future<ChapterVideoAccessModel> fetchInterviewVideoAccess({
+    required String trackId,
+  }) async {
+    final Response<dynamic> response = await _apiClient.dio.get(
+      '/skill-builder/career-tracks/$trackId/interview-video-access',
+    );
+
+    return ChapterVideoAccessModel.fromJson(_responseMap(response));
+  }
 }

@@ -251,6 +251,35 @@ class JobSentencesController extends GetxController {
       rewardDescription: 'rewarded_reward_career_module'.tr,
     );
     if (!allowed) return;
+    _showModule(module);
+  }
+
+  void openInterview() {
+    Get.toNamed<void>(AppRoutes.jobInterview);
+  }
+
+  /// Opens the interview sentences in the page used for every job module.
+  void openInterviewSentences() {
+    final JobModuleModel? module = trackDetails.value?.interview?.module;
+    if (module != null) _showModule(module);
+  }
+
+  Future<ChapterVideoAccessModel?> loadInterviewVideoAccess({
+    bool forceRefresh = false,
+  }) async {
+    final String trackId = trackDetails.value?.id ?? '';
+    if (trackId.isEmpty) return null;
+
+    final ApiResult<ChapterVideoAccessModel> result =
+        await ApiErrorHandler.call<ChapterVideoAccessModel>(
+          () => _apiService.fetchInterviewVideoAccess(trackId: trackId),
+          showError: false,
+          errorTitle: 'video'.tr,
+        );
+    return result.isSuccess ? result.data : null;
+  }
+
+  void _showModule(JobModuleModel module) {
     selectedModule.value = module;
     moduleSummary.value = null;
     sentences.clear();

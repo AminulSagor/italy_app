@@ -19,7 +19,27 @@ class HomeApiService {
       },
     );
 
-    return _responseMap(response);
+    final Map<String, dynamic> json = _responseMap(response);
+    if (json['totalXp'] != null) return json;
+
+    final int? totalXp = await _fetchTotalXp();
+    return <String, dynamic>{...json, 'totalXp': ?totalXp};
+  }
+
+  /// Servers without `totalXp` on the dashboard still report it here. Home
+  /// must keep working when this extra request fails.
+  Future<int?> _fetchTotalXp() async {
+    try {
+      final Response<dynamic> response = await _apiClient.dio.get(
+        '/daily-challenges/today',
+        queryParameters: <String, dynamic>{
+          'date': formatLocalDate(DateTime.now()),
+        },
+      );
+      return (_responseMap(response)['totalXp'] as num?)?.toInt();
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<HomeDashboardModel> fetchDashboard() async {

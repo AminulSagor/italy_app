@@ -149,7 +149,7 @@ class _CareerTrackContent extends GetView<JobSentencesController> {
                   return _JobModuleCard(
                     item: details.modules[index],
                     palette: palette,
-                    icon: _moduleIcon(index),
+                    icon: jobModuleIcon(index),
                   );
                 },
               );
@@ -521,7 +521,7 @@ class _DetailsMessageState extends StatelessWidget {
   }
 }
 
-IconData _moduleIcon(int index) {
+IconData jobModuleIcon(int index) {
   const List<IconData> icons = <IconData>[
     Icons.record_voice_over_rounded,
     Icons.groups_rounded,

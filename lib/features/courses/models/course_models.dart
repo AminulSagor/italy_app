@@ -69,6 +69,11 @@ class CourseCardModel {
   final String statusLabel;
   final CourseCardState state;
 
+  /// Optional details used by the redesigned course cards.
+  final int? completedLessons;
+  final int? totalLessons;
+  final bool? isEnrolled;
+
   const CourseCardModel({
     required this.id,
     required this.title,
@@ -79,6 +84,9 @@ class CourseCardModel {
     required this.progress,
     required this.statusLabel,
     required this.state,
+    this.completedLessons,
+    this.totalLessons,
+    this.isEnrolled,
   });
 
   factory CourseCardModel.fromJson(Map<String, dynamic> json) {
@@ -95,6 +103,9 @@ class CourseCardModel {
         (CourseCardState item) => item.name == json['state'],
         orElse: () => CourseCardState.locked,
       ),
+      completedLessons: (json['completedLessons'] as num?)?.toInt(),
+      totalLessons: (json['totalLessons'] as num?)?.toInt(),
+      isEnrolled: json['isEnrolled'] as bool?,
     );
   }
 
@@ -109,10 +120,16 @@ class CourseCardModel {
       'progress': progress,
       'statusLabel': statusLabel,
       'state': state.name,
+      if (completedLessons != null) 'completedLessons': completedLessons,
+      if (totalLessons != null) 'totalLessons': totalLessons,
+      if (isEnrolled != null) 'isEnrolled': isEnrolled,
     };
   }
 
   CourseCardModel copyWith({
+    int? completedLessons,
+    int? totalLessons,
+    bool? isEnrolled,
     String? id,
     String? courseId,
     String? chapterId,
@@ -133,6 +150,9 @@ class CourseCardModel {
       progress: progress ?? this.progress,
       statusLabel: statusLabel ?? this.statusLabel,
       state: state ?? this.state,
+      completedLessons: completedLessons ?? this.completedLessons,
+      totalLessons: totalLessons ?? this.totalLessons,
+      isEnrolled: isEnrolled ?? this.isEnrolled,
     );
   }
 }

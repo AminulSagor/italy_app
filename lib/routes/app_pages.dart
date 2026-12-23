@@ -55,6 +55,7 @@ import '../features/courses/sub_features/vocabulary/views/vocabulary_view.dart';
 import '../features/courses/views/course_detail_view.dart';
 import '../features/courses/views/course_certificate_view.dart';
 import '../features/home/controllers/home_controller.dart';
+import '../features/home/redesign/home_courses_controller.dart';
 import '../features/home/services/home_api_service.dart';
 import '../features/home/services/home_dashboard_cache_service.dart';
 import '../features/home/views/home_view.dart';
@@ -66,6 +67,10 @@ import '../features/notifications/views/error_states/account_suspended.dart';
 import '../features/practice_hub/services/italian_tts_service.dart';
 import '../features/practice_hub/services/job_sentences_api_service.dart';
 import '../features/practice_hub/sub_features/course_catalog/controllers/course_catalog_controller.dart';
+import '../features/streak/streak_api_service.dart';
+import '../features/streak/streak_controller.dart';
+import '../features/streak/streak_view.dart';
+import '../features/practice_hub/sub_features/course_catalog/views/course_catalog_redesign_view.dart';
 import '../features/practice_hub/sub_features/course_catalog/views/course_catalog_view.dart';
 import '../core/services/api_client.dart';
 import '../core/controllers/user_session_controller.dart';
@@ -128,7 +133,9 @@ import '../features/practice_hub/views/important_verbs/verb_details.dart';
 import '../features/practice_hub/views/survival_italian/survival_italian_view.dart';
 
 import '../features/practice_hub/views/job_sentences/job_sentences_view.dart';
+import '../features/practice_hub/views/job_sentences/job_details_redesign_view.dart';
 import '../features/practice_hub/views/job_sentences/job_details_view.dart';
+import '../features/practice_hub/views/job_sentences/job_interview_view.dart';
 import '../features/practice_hub/views/daily_challenges/daily_challenges_view.dart';
 
 void _ensureShopDependencies() {
@@ -206,6 +213,23 @@ class AppPages {
       );
     }
   }
+
+  static void _ensureHomeCoursesController() {
+    if (Get.isRegistered<HomeCoursesController>()) return;
+    Get.lazyPut<HomeCoursesController>(
+      () => HomeCoursesController(
+        courseCatalogApiService: CourseCatalogApiService(
+          apiClient: Get.find<ApiClient>(),
+        ),
+        homeController: Get.find<HomeController>(),
+      ),
+      fenix: true,
+    );
+  }
+
+  static bool get _isHomeRedesignEnabled =>
+      !Get.isRegistered<HomeController>() ||
+      Get.find<HomeController>().dashboard.value.isRedesignEnabled;
 
   static List<GetPage> pages = <GetPage>[
     GetPage(
@@ -388,7 +412,9 @@ class AppPages {
     ),
     GetPage(
       name: AppRoutes.courseCatalog,
-      page: () => const CourseCatalogView(),
+      page: () => _isHomeRedesignEnabled
+          ? const CourseCatalogRedesignView()
+          : const CourseCatalogView(),
       binding: BindingsBuilder(() {
         Get.lazyPut<CourseCatalogApiService>(
           () => CourseCatalogApiService(apiClient: Get.find<ApiClient>()),
@@ -396,6 +422,7 @@ class AppPages {
         Get.lazyPut<CourseCatalogController>(
           () => CourseCatalogController(
             courseCatalogApiService: Get.find<CourseCatalogApiService>(),
+            includeUserAccess: _isHomeRedesignEnabled,
           ),
         );
       }),
@@ -411,6 +438,7 @@ class AppPages {
         final CourseDetailRouteArguments args =
             _arguments<CourseDetailRouteArguments>();
         _ensureHomeDependencies();
+        _ensureHomeCoursesController();
         _ensureCoursesApiService();
         Get.lazyPut<CourseDetailController>(
           () => CourseDetailController(
@@ -804,7 +832,23 @@ class AppPages {
       name: AppRoutes.purchaseCompleted,
       page: () => const PurchaseCompletedPage(),
     ),
-    GetPage(name: AppRoutes.streakFreeze, page: () => const StreakFreezeView()),
+    GetPage(
+      name: AppRoutes.dailyStreak,
+      page: () => const StreakView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<StreakController>(
+          () => StreakController(
+            apiService: StreakApiService(apiClient: Get.find<ApiClient>()),
+          ),
+        );
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.streakFreeze,
+      page: () => const StreakFreezeView(),
+      // Daily Streak can open this page without visiting the shop first.
+      binding: BindingsBuilder(_ensureShopDependencies),
+    ),
     GetPage(
       name: AppRoutes.streakFreezeOrderSummary,
       page: () => const StreakOrderSummaryView(),
@@ -1083,7 +1127,9 @@ class AppPages {
 
     GetPage(
       name: AppRoutes.jobDetails,
-      page: () => const JobDetailsView(),
+      page: () => _isHomeRedesignEnabled
+          ? const JobDetailsRedesignView()
+          : const JobDetailsView(),
       binding: BindingsBuilder(() {
         if (!Get.isRegistered<PracticeHubController>()) {
           Get.lazyPut<PracticeHubController>(
@@ -1121,6 +1167,11 @@ class AppPages {
           );
         }
       }),
+    ),
+
+    GetPage(
+      name: AppRoutes.jobInterview,
+      page: () => const JobInterviewView(),
     ),
 
     GetPage(

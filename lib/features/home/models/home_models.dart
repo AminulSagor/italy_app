@@ -13,6 +13,11 @@ class HomeDashboardModel {
     this.currentChapter,
     this.webinar,
     this.guideVideo,
+    this.isRedesignEnabled = true,
+    this.streakDays = 0,
+    this.longestStreakDays,
+    this.lastStreakDate,
+    this.totalXp,
   });
 
   final HomeOverviewModel overview;
@@ -27,7 +32,21 @@ class HomeDashboardModel {
   final HomeInfoCardModel aiTutor;
   final HomeDailyChallengesModel dailyChallenges;
 
+  /// Remote switch. Older backends omit it, which keeps the new Home on.
+  final bool isRedesignEnabled;
+  final int streakDays;
+
+  /// Null when the backend does not send the value yet.
+  final int? longestStreakDays;
+  final String? lastStreakDate;
+  final int? totalXp;
+
   HomeDashboardModel copyWith({
+    bool? isRedesignEnabled,
+    int? streakDays,
+    int? longestStreakDays,
+    String? lastStreakDate,
+    int? totalXp,
     HomeOverviewModel? overview,
     HomeChapterModel? currentChapter,
     bool clearCurrentChapter = false,
@@ -59,6 +78,11 @@ class HomeDashboardModel {
       streak: streak ?? this.streak,
       aiTutor: aiTutor ?? this.aiTutor,
       dailyChallenges: dailyChallenges ?? this.dailyChallenges,
+      isRedesignEnabled: isRedesignEnabled ?? this.isRedesignEnabled,
+      streakDays: streakDays ?? this.streakDays,
+      longestStreakDays: longestStreakDays ?? this.longestStreakDays,
+      lastStreakDate: lastStreakDate ?? this.lastStreakDate,
+      totalXp: totalXp ?? this.totalXp,
     );
   }
 
@@ -118,6 +142,13 @@ class HomeDashboardModel {
     _intValue(json['streakDays']);
 
     return initial.copyWith(
+      isRedesignEnabled: json['homeRedesignEnabled'] != false,
+      streakDays: streakDays,
+      longestStreakDays: json['longestStreakDays'] == null
+          ? null
+          : _intValue(json['longestStreakDays']),
+      lastStreakDate: json['lastStreakDate']?.toString(),
+      totalXp: json['totalXp'] == null ? null : _intValue(json['totalXp']),
       overview: HomeOverviewModel.fromJson(
         _mapValue(json['overview']) ??
             <String, dynamic>{},
