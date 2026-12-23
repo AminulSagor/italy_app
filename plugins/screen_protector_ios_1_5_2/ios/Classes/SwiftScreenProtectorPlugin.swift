@@ -177,7 +177,7 @@ private extension SwiftScreenProtectorPlugin {
             break
         case .preventScreenshotOn:
             isPreventScreenshotEnabled = true
-            isScreenshotProtectionSuspended = false
+            restoreRouteSuspendedScreenshotProtectionIfNeeded()
             let didApply = updateFlutterProtectionTargetIfNeeded()
             emitDiagnostic(
                 event: "screenshot_protection_enabled",
@@ -186,8 +186,6 @@ private extension SwiftScreenProtectorPlugin {
             result(didApply)
             break
         case .preventScreenshotOff:
-            isPreventScreenshotEnabled = false
-            isScreenshotProtectionSuspended = false
             disableScreenshotProtectionWithSurfaceRecovery(result: result)
             break
         case .preventScreenRecordOn:
@@ -352,6 +350,26 @@ private extension SwiftScreenProtectorPlugin {
         protectedRootView = nil
     }
 
+    func restoreRouteSuspendedScreenshotProtectionIfNeeded() {
+        guard isScreenshotProtectionSuspended else { return }
+
+        if
+            let target = rootViewResolver.resolveTarget(),
+            let protectedRootView,
+            protectedRootView === target.rootView,
+            hasValidGeometry(target.rootView)
+        {
+            protectKit.resumePreventScreenshotProtection()
+        } else {
+            // The protected surface changed while protection was suspended.
+            // Clear the stale native reference and let the regular enable path
+            // install protection on the currently attached FlutterView.
+            protectKit.disablePreventScreenshot()
+            self.protectedRootView = nil
+        }
+        isScreenshotProtectionSuspended = false
+    }
+
     /// ScreenProtectorKit can collapse the FlutterView while removing its
     /// secure hierarchy. This is the same UIKit failure that can happen after
     /// dismissing a rewarded ad, so recover it by replacing only the Flutter
@@ -361,9 +379,11 @@ private extension SwiftScreenProtectorPlugin {
     ) {
         captureRenderingSnapshot(trigger: "before_protection_disable")
         let oldRootView = protectedRootView ?? rootViewResolver.resolveTarget()?.rootView
-        disableScreenshotProtection()
 
         guard let oldRootView else {
+            disableScreenshotProtection()
+            isPreventScreenshotEnabled = false
+            isScreenshotProtectionSuspended = false
             emitDiagnostic(
                 event: "screenshot_protection_disabled",
                 status: "success_without_flutter_surface"
@@ -371,6 +391,24 @@ private extension SwiftScreenProtectorPlugin {
             result(true)
             return
         }
+
+        // Route changes do not present a native overlay. Use the same safe
+        // unwrapping operation that runs before rewarded ads, but keep the
+        // native configuration suspended so the next protected route can
+        // restore it without rebuilding the Flutter controller.
+        let didSuspend = protectKit.suspendPreventScreenshotProtection()
+        isScreenshotProtectionSuspended = didSuspend
+        if !didSuspend {
+            emitDiagnostic(
+                event: "screenshot_protection_disabled",
+                status: "safe_suspension_failed"
+            )
+            // Never fall back to physically removing the secure hierarchy.
+            // That operation is the known cause of a collapsed FlutterView.
+            result(false)
+            return
+        }
+        isPreventScreenshotEnabled = false
 
         // Removing the secure UITextField hierarchy completes on a later run
         // loop. Inspect the resulting surface only after UIKit has settled.
@@ -386,7 +424,9 @@ private extension SwiftScreenProtectorPlugin {
             {
                 self.finishScreenshotProtectionDisable(
                     target: target,
-                    recoveryStrategy: "existing_flutter_surface",
+                    recoveryStrategy: didSuspend
+                        ? "route_protection_suspension"
+                        : "existing_flutter_surface",
                     result: result
                 )
                 return
@@ -440,6 +480,7 @@ private extension SwiftScreenProtectorPlugin {
             // surface. The replacement must remain unprotected on this route.
             protectKit.disablePreventScreenshot()
             protectedRootView = nil
+            isScreenshotProtectionSuspended = false
             finishScreenshotProtectionDisable(
                 target: target,
                 recoveryStrategy: "flutter_controller_reattach",

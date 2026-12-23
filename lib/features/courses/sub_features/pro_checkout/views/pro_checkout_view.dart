@@ -68,7 +68,7 @@ class ProCheckoutView extends GetView<ProCheckoutController> {
                     ),
                   ),
                 ),
-                if (Platform.isAndroid || Platform.isIOS) ...<Widget>[
+                if (Platform.isAndroid) ...<Widget>[
                   SizedBox(height: 24.h),
                   Text(
                     'coupon_code'.tr,
@@ -167,6 +167,18 @@ class ProCheckoutView extends GetView<ProCheckoutController> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (controller.isAppStoreOfferCode) ...<Widget>[
+                      SizedBox(height: 6.h),
+                      Text(
+                        'app_store_offer_price_notice'.tr,
+                        style: TextStyle(
+                          color: AppColors.bodyText,
+                          fontSize: AppFont.font11.sp,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
                   ],
                   if (controller.couponError.value.isNotEmpty) ...<Widget>[
                     SizedBox(height: 8.h),
@@ -179,6 +191,38 @@ class ProCheckoutView extends GetView<ProCheckoutController> {
                       ),
                     ),
                   ],
+                ],
+                if (Platform.isIOS &&
+                    controller.hasAvailableAppStoreOffer) ...<Widget>[
+                  SizedBox(height: 24.h),
+                  Text(
+                    'apple_offer_code_title'.tr,
+                    style: TextStyle(
+                      fontSize: AppFont.font14.sp,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.homePrimaryText,
+                    ),
+                  ),
+                  SizedBox(height: 6.h),
+                  Text(
+                    'apple_offer_code_description'.tr,
+                    style: TextStyle(
+                      color: AppColors.bodyText,
+                      fontSize: AppFont.font11.sp,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: controller.isPurchasing.value
+                          ? null
+                          : () => controller.redeemAppleOffer(controllerTag),
+                      child: Text('redeem_apple_offer'.tr),
+                    ),
+                  ),
                 ],
                 SizedBox(height: 30.h),
                 Padding(

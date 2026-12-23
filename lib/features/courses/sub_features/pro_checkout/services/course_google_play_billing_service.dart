@@ -11,6 +11,7 @@ import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
 import 'package:italir_pothe/core/utils/app_logger.dart';
 
 import '../../../../../core/controllers/user_session_controller.dart';
+import '../../../../../core/services/screen_protection_service.dart';
 import '../../../../../core/services/storage_service.dart';
 import '../models/pro_checkout_models.dart';
 
@@ -253,6 +254,15 @@ class CourseGooglePlayBillingService extends GetxService {
     await savePendingPurchase(pendingPurchase);
 
     try {
+      if (Platform.isIOS &&
+          Get.isRegistered<ScreenProtectionService>() &&
+          !await Get.find<ScreenProtectionService>()
+              .prepareForNativeOverlay()) {
+        lastError.value =
+            'The App Store could not open safely. Please try again.';
+        return false;
+      }
+
       if (Platform.isIOS && pendingPurchase.offerType == 'offer_code') {
         final InAppPurchaseStoreKitPlatformAddition addition = _inAppPurchase
             .getPlatformAddition<InAppPurchaseStoreKitPlatformAddition>();

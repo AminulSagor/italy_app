@@ -1,14 +1,19 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:screen_protector/screen_protector.dart';
 
 import 'ios_runtime_configuration_service.dart';
 
 class ScreenProtectionService extends GetxService {
-  static const Duration _iosRouteDisableDelay = Duration(milliseconds: 450);
+  static const MethodChannel _iosPrivacyChannel = MethodChannel(
+    'com.italirpothe/sensitive_content_privacy',
+  );
 
+  bool _routeRequiresProtection = false;
+  int _explicitProtectionDepth = 0;
   bool _isProtected = false;
   bool _appliedProtection = false;
   String _protectionReason = 'route_change';
@@ -37,12 +42,35 @@ class ScreenProtectionService extends GetxService {
       unawaited(Get.find<IosRuntimeConfigurationService>().refreshIfStale());
     }
 
-    await _setProtection(shouldProtect, reason: 'route_change');
+    _routeRequiresProtection = shouldProtect;
+    await _setProtection(
+      _routeRequiresProtection || _explicitProtectionDepth > 0,
+      reason: 'route_change',
+    );
   }
 
-  Future<void> enable() => _setProtection(true, reason: 'explicit_enable');
+  Future<void> enable() {
+    _explicitProtectionDepth += 1;
+    return _setProtection(true, reason: 'explicit_enable');
+  }
 
-  Future<void> disable() => _setProtection(false, reason: 'explicit_disable');
+  Future<void> disable() {
+    if (_explicitProtectionDepth > 0) {
+      _explicitProtectionDepth -= 1;
+    }
+    return _setProtection(
+      _routeRequiresProtection || _explicitProtectionDepth > 0,
+      reason: 'explicit_disable',
+    );
+  }
+
+  Future<bool> prepareForNativeOverlay() async {
+    if (!Platform.isIOS) return true;
+    // The privacy shield is a normal overlay and never reparents Flutter's
+    // view. StoreKit can present immediately, and the current sensitive state
+    // must remain intact in case the sheet returns to protected content.
+    return true;
+  }
 
   Future<void> _setProtection(bool shouldProtect, {required String reason}) {
     _isProtected = shouldProtect;
@@ -65,31 +93,6 @@ class ScreenProtectionService extends GetxService {
           ? Get.find<IosRuntimeConfigurationService>()
           : null;
 
-      if (Platform.isIOS && !shouldProtect && reason == 'route_change') {
-        diagnostics?.recordDiagnostic(
-          'screen_protection',
-          'protection_disable_deferred',
-          'started',
-          attributes: <String, Object?>{
-            'reason': reason,
-            'delay_ms': _iosRouteDisableDelay.inMilliseconds,
-          },
-        );
-        await Future<void>.delayed(_iosRouteDisableDelay);
-
-        // A newer route may require protection again while the pop animation
-        // is settling. Never apply the stale disable in that case.
-        if (_isProtected != shouldProtect) {
-          diagnostics?.recordDiagnostic(
-            'screen_protection',
-            'protection_disable_deferred',
-            'superseded',
-            attributes: <String, Object?>{'reason': reason},
-          );
-          continue;
-        }
-      }
-
       diagnostics?.recordDiagnostic(
         'screen_protection',
         shouldProtect
@@ -99,7 +102,9 @@ class ScreenProtectionService extends GetxService {
         attributes: <String, Object?>{'reason': reason},
       );
       try {
-        if (shouldProtect) {
+        if (Platform.isIOS) {
+          await _applyIosProtection(shouldProtect);
+        } else if (shouldProtect) {
           await ScreenProtector.preventScreenshotOn();
         } else {
           await ScreenProtector.preventScreenshotOff();
@@ -111,11 +116,6 @@ class ScreenProtectionService extends GetxService {
           'success',
           attributes: <String, Object?>{'reason': reason},
         );
-        if (Platform.isIOS && !shouldProtect) {
-          diagnostics?.recordRenderingSnapshots(
-            'route_screenshot_protection_disabled',
-          );
-        }
       } catch (_) {
         diagnostics?.recordDiagnostic(
           'screen_protection',
@@ -130,12 +130,30 @@ class ScreenProtectionService extends GetxService {
     }
   }
 
+  Future<void> _applyIosProtection(bool shouldProtect) async {
+    final bool? applied = await _iosPrivacyChannel.invokeMethod<bool>(
+      'setSensitiveContent',
+      <String, Object?>{'sensitive': shouldProtect},
+    );
+    if (applied != true) {
+      throw StateError(
+        'The native iOS privacy shield did not acknowledge the state.',
+      );
+    }
+  }
+
   @override
   void onClose() {
     _isProtected = false;
+    _routeRequiresProtection = false;
+    _explicitProtectionDepth = 0;
     _protectionTransition = _protectionTransition
         .catchError((Object _) {})
-        .then((_) => ScreenProtector.preventScreenshotOff());
+        .then(
+          (_) => Platform.isIOS
+              ? _applyIosProtection(false)
+              : ScreenProtector.preventScreenshotOff(),
+        );
     super.onClose();
   }
 }

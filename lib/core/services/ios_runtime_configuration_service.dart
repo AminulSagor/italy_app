@@ -96,52 +96,24 @@ class IosRuntimeConfigurationService extends GetxService
       'native_overlay_suspension_requested',
       'started',
     );
-    try {
-      final bool suspended =
-          await ScreenProtector.suspendIosScreenshotProtection();
-      recordDiagnostic(
-        'screen_protection',
-        'native_overlay_suspension_completed',
-        suspended ? 'success' : 'failure',
-      );
-      return suspended;
-    } catch (error) {
-      recordDiagnostic(
-        'screen_protection',
-        'native_overlay_suspension_failed',
-        'failure',
-        attributes: <String, Object?>{
-          'error_type': error.runtimeType.toString(),
-        },
-      );
-      return false;
-    }
+    // iOS now uses a native overlay that never reparents Flutter's view.
+    // Native ads can therefore present directly without suspending a secure
+    // UITextField wrapper.
+    recordDiagnostic(
+      'screen_protection',
+      'native_overlay_suspension_completed',
+      'success',
+    );
+    return true;
   }
 
   Future<void> resumeScreenshotProtectionAfterNativeOverlay() async {
     if (!Platform.isIOS) return;
-    // Let the native full-screen controller finish removing its window before
-    // ScreenProtectorKit reconnects the secure view hierarchy.
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    try {
-      final bool resumed =
-          await ScreenProtector.resumeIosScreenshotProtection();
-      recordDiagnostic(
-        'screen_protection',
-        'native_overlay_protection_restored',
-        resumed ? 'success' : 'failure',
-      );
-      recordRenderingSnapshots('native_overlay_protection_restored');
-    } catch (error) {
-      recordDiagnostic(
-        'screen_protection',
-        'native_overlay_protection_restore_failed',
-        'failure',
-        attributes: <String, Object?>{
-          'error_type': error.runtimeType.toString(),
-        },
-      );
-    }
+    recordDiagnostic(
+      'screen_protection',
+      'native_overlay_protection_restored',
+      'success',
+    );
   }
 
   void recordDiagnostic(

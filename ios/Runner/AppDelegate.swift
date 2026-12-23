@@ -24,6 +24,7 @@ import FBAudienceNetwork
   private var callAudioSessionCoordinator: CallAudioSessionCoordinator?
   private var courseDeviceAttestationPlugin: CourseDeviceAttestationPlugin?
   private var courseStoreKitChannel: FlutterMethodChannel?
+  private var sensitiveContentPrivacyChannel: FlutterMethodChannel?
   private var voipRegistry: PKPushRegistry?
 
   override func application(
@@ -69,12 +70,44 @@ import FBAudienceNetwork
       messenger: engine.binaryMessenger
     )
     configureCourseStoreKitChannel(messenger: engine.binaryMessenger)
+    configureSensitiveContentPrivacyChannel(messenger: engine.binaryMessenger)
     callAudioSessionCoordinator = CallAudioSessionCoordinator(
       messenger: engine.binaryMessenger
     )
     NSLog("[CallLifecycle] explicit Flutter engine started")
 
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func configureSensitiveContentPrivacyChannel(
+    messenger: FlutterBinaryMessenger
+  ) {
+    let channel = FlutterMethodChannel(
+      name: "com.italirpothe/sensitive_content_privacy",
+      binaryMessenger: messenger
+    )
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "setSensitiveContent" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard
+        let arguments = call.arguments as? [String: Any],
+        let sensitive = arguments["sensitive"] as? Bool
+      else {
+        result(
+          FlutterError(
+            code: "invalid_arguments",
+            message: "A Boolean sensitive value is required.",
+            details: nil
+          )
+        )
+        return
+      }
+      SensitiveContentPrivacyShield.shared.setSensitiveContent(sensitive)
+      result(true)
+    }
+    sensitiveContentPrivacyChannel = channel
   }
 
   private func configureCourseStoreKitChannel(messenger: FlutterBinaryMessenger) {

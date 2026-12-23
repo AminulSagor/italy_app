@@ -1509,6 +1509,12 @@ appTranslations = <String, Map<String, String>>{
     'complete_ieri_maria_al_mercato': 'Complete Ieri Maria Al Mercato',
     'complete_noi_italiano_ogni_giorno': 'Complete Noi Italiano Ogni Giorno',
     'complete_purchase': 'Complete Purchase',
+    'redeem_apple_offer': 'Redeem Apple Offer',
+    'apple_offer_code_title': 'Have an Apple offer code?',
+    'apple_offer_code_description':
+        'Enter it once in Apple\'s secure redemption window. Apple will show and confirm the discounted price.',
+    'app_store_offer_unavailable':
+        'This Apple offer is currently unavailable. Please try again shortly.',
     'ad_free_already_subscribed':
         'You already have this Ad-Free plan. Manage it from your store subscriptions.',
     'ad_free_managed_elsewhere':
@@ -1590,6 +1596,8 @@ appTranslations = <String, Map<String, String>>{
     'course_purchase': 'Course Purchase',
     'coupon_applied': '@code applied',
     'coupon_code': 'Coupon code',
+    'app_store_offer_price_notice':
+        'Apple applies and confirms the discounted price during redemption.',
     'coupon_code_invalid': 'Coupon code is invalid.',
     'coupon_remove_failed': 'Could not remove the coupon.',
     'discounted_app_store_product_unavailable':
@@ -3704,6 +3712,12 @@ appTranslations = <String, Map<String, String>>{
     'complete_noi_italiano_ogni_giorno':
         'বাক্যটি পূরণ করুন: Noi italiano ogni giorno',
     'complete_purchase': 'ক্রয় সম্পন্ন করুন',
+    'redeem_apple_offer': 'অ্যাপল অফার রিডিম করুন',
+    'apple_offer_code_title': 'অ্যাপল অফার কোড আছে?',
+    'apple_offer_code_description':
+        'অ্যাপলের নিরাপদ রিডেমপশন উইন্ডোতে কোডটি একবার লিখুন। অ্যাপল ছাড়যুক্ত মূল্য দেখিয়ে নিশ্চিত করবে।',
+    'app_store_offer_unavailable':
+        'এই অ্যাপল অফারটি এখন পাওয়া যাচ্ছে না। অল্প পরে আবার চেষ্টা করুন।',
     'ad_free_already_subscribed':
         'আপনার এই অ্যাড-ফ্রি প্ল্যানটি ইতিমধ্যে চালু আছে। স্টোরের সাবস্ক্রিপশন থেকে এটি পরিচালনা করুন।',
     'ad_free_managed_elsewhere':
@@ -3787,6 +3801,8 @@ appTranslations = <String, Map<String, String>>{
     'course_purchase': 'কোর্স ক্রয়',
     'coupon_applied': '@code প্রয়োগ করা হয়েছে',
     'coupon_code': 'কুপন কোড',
+    'app_store_offer_price_notice':
+        'রিডেম্পশনের সময় Apple ছাড়ের মূল্য প্রয়োগ ও নিশ্চিত করবে।',
     'coupon_code_invalid': 'কুপন কোডটি সঠিক নয়।',
     'coupon_remove_failed': 'কুপনটি সরানো যায়নি।',
     'discounted_app_store_product_unavailable':
@@ -6918,6 +6934,12 @@ appTranslations = <String, Map<String, String>>{
     'complete_ieri_maria_al_mercato': 'Completa: Ieri Maria al mercato',
     'complete_noi_italiano_ogni_giorno': 'Completa: Noi italiano ogni giorno',
     'complete_purchase': 'Completa l’acquisto',
+    'redeem_apple_offer': 'Riscatta l’offerta Apple',
+    'apple_offer_code_title': 'Hai un codice offerta Apple?',
+    'apple_offer_code_description':
+        'Inseriscilo una sola volta nella finestra sicura di Apple. Apple mostrerà e confermerà il prezzo scontato.',
+    'app_store_offer_unavailable':
+        'Questa offerta Apple non è al momento disponibile. Riprova tra poco.',
     'ad_free_already_subscribed':
         'Hai già questo piano senza pubblicità. Gestiscilo dagli abbonamenti dello store.',
     'ad_free_managed_elsewhere':
@@ -7000,6 +7022,8 @@ appTranslations = <String, Map<String, String>>{
     'course_purchase': 'Acquisto del corso',
     'coupon_applied': '@code applicato',
     'coupon_code': 'Codice coupon',
+    'app_store_offer_price_notice':
+        'Apple applica e conferma il prezzo scontato durante il riscatto.',
     'coupon_code_invalid': 'Il codice coupon non è valido.',
     'coupon_remove_failed': 'Impossibile rimuovere il coupon.',
     'discounted_app_store_product_unavailable':

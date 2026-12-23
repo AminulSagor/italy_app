@@ -16,6 +16,7 @@ import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../../core/services/storage_service.dart';
+import '../../../../core/services/screen_protection_service.dart';
 import '../../../../core/controllers/user_session_controller.dart';
 import '../models/google_play_billing_models.dart';
 import '../models/shop_models.dart';
@@ -356,6 +357,15 @@ class GooglePlayBillingService extends GetxService {
 
     await savePendingPurchase(pendingPurchase);
     try {
+      if (Platform.isIOS &&
+          Get.isRegistered<ScreenProtectionService>() &&
+          !await Get.find<ScreenProtectionService>()
+              .prepareForNativeOverlay()) {
+        lastError.value =
+            'The App Store could not open safely. Please try again.';
+        return false;
+      }
+
       if (Platform.isIOS && pendingPurchase.offerType == 'offer_code') {
         final InAppPurchaseStoreKitPlatformAddition addition = _inAppPurchase
             .getPlatformAddition<InAppPurchaseStoreKitPlatformAddition>();
@@ -556,16 +566,20 @@ class GooglePlayBillingService extends GetxService {
 
   // Only filter candidates locally. The backend verifies both signed payloads.
   String applePackageOffer(PurchaseDetails purchase) {
-    if (!Platform.isIOS || purchase is! SK2PurchaseDetails ||
-        (purchase.appAccountToken ?? '').isNotEmpty) return '';
+    if (!Platform.isIOS ||
+        purchase is! SK2PurchaseDetails ||
+        (purchase.appAccountToken ?? '').isNotEmpty)
+      return '';
     try {
       final parts = purchase.verificationData.serverVerificationData.split('.');
       if (parts.length != 3) return '';
-      final data = jsonDecode(utf8.decode(
-        base64Url.decode(base64Url.normalize(parts[1])),
-      ));
-      if (data is! Map || data['offerType'] != 3 ||
-          data['transactionId'] != data['originalTransactionId']) return '';
+      final data = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      if (data is! Map ||
+          data['offerType'] != 3 ||
+          data['transactionId'] != data['originalTransactionId'])
+        return '';
       return data['offerIdentifier']?.toString() ?? '';
     } on FormatException {
       return '';
@@ -577,8 +591,10 @@ class GooglePlayBillingService extends GetxService {
     await initialize();
     if (!isAvailable.value) return [];
     final transactions = await SK2Transaction.unfinishedTransactions();
-    return transactions.map(_appStorePurchaseDetails)
-        .where((p) => applePackageOffer(p).isNotEmpty).toList();
+    return transactions
+        .map(_appStorePurchaseDetails)
+        .where((p) => applePackageOffer(p).isNotEmpty)
+        .toList();
   }
 
   Future<PurchaseDetails?> _queryUnfinishedAppStorePurchase(
@@ -587,34 +603,34 @@ class GooglePlayBillingService extends GetxService {
   }) async {
     final List<SK2Transaction> transactions =
         await SK2Transaction.unfinishedTransactions();
-    final SK2Transaction? transaction = transactions.firstWhereOrNull(
-      (SK2Transaction item) {
-        if (item.productId != pending.productId) return false;
-        final token = item.appAccountToken?.trim().toLowerCase() ?? '';
-        if (!pending.applePackageCoupon) {
-          return token == pending.orderId.trim().toLowerCase();
-        }
-        if (verifiedTransactionId != null) {
-          return item.id == verifiedTransactionId;
-        }
-        if (token.isNotEmpty && token != pending.orderId.toLowerCase()) {
-          return false;
-        }
-        // Redemption sheets may omit the order token. This only selects a
-        // candidate. The server verifies Apple's signature and offer before
-        // granting anything, and completion requires the verified transaction ID.
-        try {
-          final parts = (item.receiptData ?? '').split('.');
-          if (parts.length != 3) return false;
-          final payload = jsonDecode(utf8.decode(
-            base64Url.decode(base64Url.normalize(parts[1])),
-          ));
-          return payload is Map && payload['offerIdentifier'] == pending.offerId;
-        } on FormatException {
-          return false;
-        }
-      },
-    );
+    final SK2Transaction? transaction = transactions.firstWhereOrNull((
+      SK2Transaction item,
+    ) {
+      if (item.productId != pending.productId) return false;
+      final token = item.appAccountToken?.trim().toLowerCase() ?? '';
+      if (!pending.applePackageCoupon) {
+        return token == pending.orderId.trim().toLowerCase();
+      }
+      if (verifiedTransactionId != null) {
+        return item.id == verifiedTransactionId;
+      }
+      if (token.isNotEmpty && token != pending.orderId.toLowerCase()) {
+        return false;
+      }
+      // Redemption sheets may omit the order token. This only selects a
+      // candidate. The server verifies Apple's signature and offer before
+      // granting anything, and completion requires the verified transaction ID.
+      try {
+        final parts = (item.receiptData ?? '').split('.');
+        if (parts.length != 3) return false;
+        final payload = jsonDecode(
+          utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+        );
+        return payload is Map && payload['offerIdentifier'] == pending.offerId;
+      } on FormatException {
+        return false;
+      }
+    });
     if (transaction == null) return null;
 
     return _appStorePurchaseDetails(transaction);
@@ -669,7 +685,8 @@ class GooglePlayBillingService extends GetxService {
     if (!isAvailable.value) return null;
 
     try {
-      if (pending.applePackageCoupon && verifiedTransactionId.isEmpty) return null;
+      if (pending.applePackageCoupon && verifiedTransactionId.isEmpty)
+        return null;
       return await _queryUnfinishedAppStorePurchase(
         pending,
         verifiedTransactionId: verifiedTransactionId,

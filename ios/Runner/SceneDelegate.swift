@@ -1,6 +1,177 @@
 import Flutter
 import UIKit
 
+/// Covers sensitive Flutter content for app-switcher snapshots and while iOS
+/// reports that the display is being captured. It never moves, wraps, hides,
+/// or resizes Flutter's native view hierarchy.
+final class SensitiveContentPrivacyShield {
+  static let shared = SensitiveContentPrivacyShield()
+
+  private final class WeakWindow {
+    weak var value: UIWindow?
+
+    init(_ value: UIWindow) {
+      self.value = value
+    }
+  }
+
+  private var sensitiveContent = false
+  private var windows: [ObjectIdentifier: WeakWindow] = [:]
+  private var inactiveWindows = Set<ObjectIdentifier>()
+  private var overlays: [ObjectIdentifier: UIView] = [:]
+  private var captureObserver: NSObjectProtocol?
+
+  private init() {
+    captureObserver = NotificationCenter.default.addObserver(
+      forName: UIScreen.capturedDidChangeNotification,
+      object: nil,
+      queue: .main
+    ) { [weak self] _ in
+      self?.refreshAllWindows()
+    }
+  }
+
+  deinit {
+    if let captureObserver {
+      NotificationCenter.default.removeObserver(captureObserver)
+    }
+  }
+
+  func setSensitiveContent(_ sensitive: Bool) {
+    performOnMain { [weak self] in
+      guard let self else { return }
+      sensitiveContent = sensitive
+      refreshAllWindows()
+    }
+  }
+
+  func register(window: UIWindow) {
+    performOnMain { [weak self, weak window] in
+      guard let self, let window else { return }
+      let identifier = ObjectIdentifier(window)
+      windows[identifier] = WeakWindow(window)
+      refresh(window: window)
+    }
+  }
+
+  func sceneWillResignActive(window: UIWindow?) {
+    performOnMain { [weak self, weak window] in
+      guard let self, let window else { return }
+      let identifier = ObjectIdentifier(window)
+      windows[identifier] = WeakWindow(window)
+      inactiveWindows.insert(identifier)
+      refresh(window: window)
+    }
+  }
+
+  func sceneDidBecomeActive(window: UIWindow?) {
+    performOnMain { [weak self, weak window] in
+      guard let self, let window else { return }
+      inactiveWindows.remove(ObjectIdentifier(window))
+      refresh(window: window)
+    }
+  }
+
+  func unregister(window: UIWindow?) {
+    performOnMain { [weak self, weak window] in
+      guard let self, let window else { return }
+      let identifier = ObjectIdentifier(window)
+      overlays.removeValue(forKey: identifier)?.removeFromSuperview()
+      inactiveWindows.remove(identifier)
+      windows.removeValue(forKey: identifier)
+    }
+  }
+
+  private func performOnMain(_ work: @escaping () -> Void) {
+    if Thread.isMainThread {
+      work()
+    } else {
+      DispatchQueue.main.async(execute: work)
+    }
+  }
+
+  private func refreshAllWindows() {
+    var staleIdentifiers: [ObjectIdentifier] = []
+    for (identifier, weakWindow) in windows {
+      guard let window = weakWindow.value else {
+        staleIdentifiers.append(identifier)
+        continue
+      }
+      refresh(window: window)
+    }
+    for identifier in staleIdentifiers {
+      overlays.removeValue(forKey: identifier)?.removeFromSuperview()
+      inactiveWindows.remove(identifier)
+      windows.removeValue(forKey: identifier)
+    }
+  }
+
+  private func refresh(window: UIWindow) {
+    let identifier = ObjectIdentifier(window)
+    let isCaptured = window.windowScene?.screen.isCaptured ?? window.screen.isCaptured
+    let shouldCover = sensitiveContent
+      && (inactiveWindows.contains(identifier) || isCaptured)
+
+    if shouldCover {
+      let overlay = overlays[identifier] ?? makeOverlay()
+      overlays[identifier] = overlay
+      if overlay.superview !== window {
+        overlay.removeFromSuperview()
+        overlay.frame = window.bounds
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(overlay)
+      }
+      overlay.isHidden = false
+      window.bringSubviewToFront(overlay)
+      window.layoutIfNeeded()
+    } else {
+      overlays.removeValue(forKey: identifier)?.removeFromSuperview()
+    }
+  }
+
+  private func makeOverlay() -> UIView {
+    let container = UIView(frame: .zero)
+    container.accessibilityIdentifier = "ios_sensitive_content_privacy_shield"
+    container.isUserInteractionEnabled = false
+    container.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.72)
+
+    let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    blur.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(blur)
+
+    let icon = UIImageView(image: UIImage(systemName: "eye.slash.fill"))
+    icon.translatesAutoresizingMaskIntoConstraints = false
+    icon.tintColor = .secondaryLabel
+    icon.contentMode = .scaleAspectFit
+
+    let label = UILabel()
+    label.translatesAutoresizingMaskIntoConstraints = false
+    label.text = "Content protected"
+    label.textColor = .secondaryLabel
+    label.font = .preferredFont(forTextStyle: .headline)
+    label.textAlignment = .center
+
+    let stack = UIStackView(arrangedSubviews: [icon, label])
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    stack.axis = .vertical
+    stack.alignment = .center
+    stack.spacing = 12
+    blur.contentView.addSubview(stack)
+
+    NSLayoutConstraint.activate([
+      blur.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      blur.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      blur.topAnchor.constraint(equalTo: container.topAnchor),
+      blur.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+      icon.widthAnchor.constraint(equalToConstant: 42),
+      icon.heightAnchor.constraint(equalToConstant: 42),
+      stack.centerXAnchor.constraint(equalTo: blur.contentView.centerXAnchor),
+      stack.centerYAnchor.constraint(equalTo: blur.contentView.centerYAnchor),
+    ])
+    return container
+  }
+}
+
 /// Logs the UIKit/Flutter surface lifecycle without changing rendering state.
 /// Geometry is emitted only when it changes, keeping manual-test logs focused.
 final class DiagnosticFlutterViewController: FlutterViewController {
@@ -161,6 +332,7 @@ class SceneDelegate: FlutterSceneDelegate {
     appWindow.rootViewController = flutterViewController
     window = appWindow
     appWindow.makeKeyAndVisible()
+    SensitiveContentPrivacyShield.shared.register(window: appWindow)
 
     super.scene(
       scene,
@@ -170,6 +342,7 @@ class SceneDelegate: FlutterSceneDelegate {
   }
 
   override func sceneDidDisconnect(_ scene: UIScene) {
+    SensitiveContentPrivacyShield.shared.unregister(window: window)
     if let appAttachRequestObserver {
       NotificationCenter.default.removeObserver(appAttachRequestObserver)
       self.appAttachRequestObserver = nil
@@ -187,6 +360,16 @@ class SceneDelegate: FlutterSceneDelegate {
       flutterEngine.viewController = nil
     }
     super.sceneDidDisconnect(scene)
+  }
+
+  override func sceneWillResignActive(_ scene: UIScene) {
+    SensitiveContentPrivacyShield.shared.sceneWillResignActive(window: window)
+    super.sceneWillResignActive(scene)
+  }
+
+  override func sceneDidBecomeActive(_ scene: UIScene) {
+    super.sceneDidBecomeActive(scene)
+    SensitiveContentPrivacyShield.shared.sceneDidBecomeActive(window: window)
   }
 
   private func installAppAttachRequestObserver() {

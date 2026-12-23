@@ -22,27 +22,11 @@ void main() {
     expect(pending.toJson()['offerId'], 'WELCOME20');
   });
 
-  test('localizes coupon price using the App Store currency', () {
-    expect(
-      localizedCourseOfferPrice(
-        storeRegularPrice: 8.99,
-        quotedRegularPrice: '€8.99',
-        quotedDiscountPrice: '€6.99',
-        currencyCode: 'USD',
-      ),
-      r'$6.99',
-    );
+  test('uses only the StoreKit regular price before offer redemption', () {
+    expect(localizedCourseOfferDisplayPrice(r'$8.99'), r'$8.99');
   });
 
-  test('does not invent a localized discount for an invalid quote', () {
-    expect(
-      localizedCourseOfferPrice(
-        storeRegularPrice: 8.99,
-        quotedRegularPrice: '€6.99',
-        quotedDiscountPrice: '€8.99',
-        currencyCode: 'USD',
-      ),
-      isNull,
-    );
+  test('normalizes surrounding whitespace in the StoreKit price', () {
+    expect(localizedCourseOfferDisplayPrice('  €8.99  '), '€8.99');
   });
 }

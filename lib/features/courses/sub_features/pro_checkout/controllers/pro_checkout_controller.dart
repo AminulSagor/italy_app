@@ -202,23 +202,17 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
   }
 
   ProOrderModel _withLocalizedOfferPrice(ProOrderModel currentOrder) {
-    final double regular = _billingService.localizedRawPrice;
-    final String currency = _billingService.localizedCurrencyCode;
-    final String? discounted = localizedCourseOfferPrice(
-      storeRegularPrice: regular,
-      quotedRegularPrice: currentOrder.plan.eurOldPrice,
-      quotedDiscountPrice: currentOrder.plan.eurPrice,
-      currencyCode: currency,
+    final String regularLabel = localizedCourseOfferDisplayPrice(
+      _billingService.localizedPrice,
     );
-    if (discounted == null) {
+    if (regularLabel.isEmpty) {
       return currentOrder;
     }
-    final String regularLabel = _billingService.localizedPrice;
     return currentOrder.copyWith(
       plan: currentOrder.plan.copyWith(
-        eurPrice: discounted,
+        eurPrice: regularLabel,
         eurOldPrice: regularLabel,
-        bdtPrice: discounted,
+        bdtPrice: regularLabel,
         bdtOldPrice: regularLabel,
         discountLabel: currentOrder.couponCode,
       ),
@@ -349,6 +343,19 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
   bool get isAppStoreSubscription =>
       isAppStorePurchase &&
       order.value?.storeProduct.productType.toLowerCase() == 'subscription';
+
+  bool get isAppStoreOfferCode =>
+      Platform.isIOS && order.value?.storeProduct.offerType == 'offer_code';
+
+  ProStoreProductModel? get _availableAppStoreOfferProduct {
+    if (!Platform.isIOS) return null;
+    return order.value?.purchaseOptions.firstWhereOrNull(
+      (ProStoreProductModel product) =>
+          product.provider == 'app_store' && product.offerId.isNotEmpty,
+    );
+  }
+
+  bool get hasAvailableAppStoreOffer => _availableAppStoreOfferProduct != null;
 
   String get appStoreSubscriptionTitle {
     final String storeTitle = _billingService.localizedTitle;
@@ -536,9 +543,26 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
     );
   }
 
-  Future<void> completePurchase(String controllerTag) async {
+  Future<void> completePurchase(String controllerTag) =>
+      _completePurchase(controllerTag, redeemAppleOffer: false);
+
+  Future<void> redeemAppleOffer(String controllerTag) =>
+      _completePurchase(controllerTag, redeemAppleOffer: true);
+
+  Future<void> _completePurchase(
+    String controllerTag, {
+    required bool redeemAppleOffer,
+  }) async {
     final ProOrderModel? currentOrder = order.value;
     if (isPurchasing.value || currentOrder == null) return;
+
+    final ProStoreProductModel? offerProduct = redeemAppleOffer
+        ? _availableAppStoreOfferProduct
+        : null;
+    if (redeemAppleOffer && offerProduct == null) {
+      billingError.value = 'app_store_offer_unavailable'.tr;
+      return;
+    }
 
     if (!hasAppStoreSubscriptionPrice) {
       billingError.value = 'app_store_price_unavailable'.tr;
@@ -617,17 +641,41 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
         await _billingService.clearPendingPurchase();
       }
 
-      final ApiResult<ProPendingGooglePlayPurchaseModel> orderResult =
-          await ApiErrorHandler.call<ProPendingGooglePlayPurchaseModel>(
-            () => _proCheckoutApiService.createStoreOrder(
-              order: currentOrder,
-              currency: selectedCurrency.value,
-            ),
-            errorTitle: 'course_purchase'.tr,
-          );
-      if (!orderResult.isSuccess || orderResult.data == null) return;
-
-      final ProPendingGooglePlayPurchaseModel pending = orderResult.data!;
+      late final ProPendingGooglePlayPurchaseModel pending;
+      if (redeemAppleOffer) {
+        final String appUserId = _billingService.currentAppUserId;
+        if (appUserId.isEmpty) {
+          billingError.value = 'app_store_offer_unavailable'.tr;
+          return;
+        }
+        pending = ProPendingGooglePlayPurchaseModel(
+          appUserId: appUserId,
+          courseId: courseId,
+          orderId: '',
+          orderNumber: '',
+          productId: offerProduct!.productId,
+          provider: 'app_store',
+          providerProductId: offerProduct.id,
+          offerType: 'offer_code',
+          // Apple identifies the redeemed offer in its signed transaction.
+          // Leaving these empty tells the backend to discover and verify that
+          // offer instead of trusting client-supplied campaign information.
+          offerId: '',
+          obfuscatedAccountId: '',
+          createdAt: DateTime.now(),
+        );
+      } else {
+        final ApiResult<ProPendingGooglePlayPurchaseModel> orderResult =
+            await ApiErrorHandler.call<ProPendingGooglePlayPurchaseModel>(
+              () => _proCheckoutApiService.createStoreOrder(
+                order: currentOrder,
+                currency: selectedCurrency.value,
+              ),
+              errorTitle: 'course_purchase'.tr,
+            );
+        if (!orderResult.isSuccess || orderResult.data == null) return;
+        pending = orderResult.data!;
+      }
       final Completer<ProPurchaseOutcome> completer =
           Completer<ProPurchaseOutcome>();
       _activePurchaseCompleter = completer;
@@ -636,7 +684,7 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
       await _billingService.savePendingPurchase(pending);
 
       final bool launched = await _billingService.launchPurchase(
-        product: currentOrder.storeProduct,
+        product: offerProduct ?? currentOrder.storeProduct,
         pendingPurchase: pending,
       );
 
@@ -720,9 +768,14 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
   Future<bool> _canReplaceStaleOfferCodeOrder(
     ProPendingGooglePlayPurchaseModel pending,
   ) async {
-    if (pending.offerType != 'offer_code' ||
-        DateTime.now().difference(pending.createdAt) <=
-            const Duration(minutes: 2)) {
+    if (pending.offerType != 'offer_code') {
+      return false;
+    }
+    // Apple-only redemption has no backend order until a signed transaction
+    // arrives. If the sheet was dismissed, retrying cannot orphan a charge.
+    if (pending.orderId.isEmpty) return true;
+    if (DateTime.now().difference(pending.createdAt) <=
+        const Duration(minutes: 2)) {
       return false;
     }
     try {
@@ -937,11 +990,24 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
           _completeActive(permanentFailure);
           return;
         }
+
+        if (Platform.isIOS &&
+            purchase is SK2PurchaseDetails &&
+            isAppStoreOrderBindingMismatch(verification)) {
+          // StoreKit can omit appAccountToken from the Flutter purchase
+          // callback for an already-owned non-consumable. The backend still
+          // sees the token in Apple's signed transaction and rejects the new
+          // order binding. Resolve the original order through the restore
+          // endpoint so a different Italir Pothe owner becomes an explicit
+          // account conflict instead of an indefinite pending payment.
+          await _restoreAppStorePurchaseOwnership(purchase, pending, token);
+          return;
+        }
       }
 
       if (verification.isSuccess && verification.data != null) {
         completed = verification.data;
-      } else {
+      } else if (pending.orderId.isNotEmpty) {
         completed = await _proCheckoutApiService.recoverCompletedOrder(
           pending: pending,
           courseName: courseName,
@@ -1013,60 +1079,7 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
     _processingPurchases[token] = processing;
 
     try {
-      final ApiResult<ProPurchaseResultModel> restore =
-          await ApiErrorHandler.call<ProPurchaseResultModel>(
-            () => _proCheckoutApiService.restoreAppStorePurchase(
-              productId: pending.productId,
-              signedTransactionInfo: token,
-              transactionId: _transactionId(purchase),
-              courseName: courseName,
-              lessonCount: lessonCount,
-            ),
-            showError: false,
-          );
-
-      if (restore.errorCode == _appStorePurchaseLinkedToAnotherUserCode) {
-        await _billingService.clearPendingPurchase();
-        _completeActive(
-          const ProPurchaseOutcome(
-            status: ProPurchaseOutcomeStatus.accountConflict,
-            message:
-                'This course was already purchased using your Apple Account and is linked to another Italir Pothe account. Please sign in to the original account to access it.',
-          ),
-        );
-        return;
-      }
-
-      final ProPurchaseResultModel? completed = restore.data;
-      if (!restore.isSuccess || completed == null) {
-        _completeActive(
-          const ProPurchaseOutcome(
-            status: ProPurchaseOutcomeStatus.pending,
-            message:
-                'The App Store purchase is still being checked. It will be verified automatically.',
-          ),
-        );
-        return;
-      }
-
-      await _billingService.finishVerifiedPurchase(purchase);
-      await _billingService.clearPendingPurchase();
-      purchaseResult.value = completed;
-      if (_appliedOrderIds.add(completed.orderId)) {
-        await onPurchaseCompleted();
-      }
-      final bool hasActiveCheckout =
-          _activePurchaseCompleter != null &&
-          !_activePurchaseCompleter!.isCompleted;
-      _completeActive(
-        const ProPurchaseOutcome(
-          status: ProPurchaseOutcomeStatus.completed,
-          message: 'Course purchase restored successfully.',
-        ),
-      );
-      if (!hasActiveCheckout) {
-        await _navigateToPurchasedCourse();
-      }
+      await _restoreAppStorePurchaseOwnership(purchase, pending, token);
     } catch (error, stackTrace) {
       AppLogger.log(
         'App Store account ownership verification did not finish.',
@@ -1083,6 +1096,81 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
     } finally {
       if (!processing.isCompleted) processing.complete();
       _processingPurchases.remove(token);
+    }
+  }
+
+  @visibleForTesting
+  static bool isAppStoreOrderBindingMismatch(
+    ApiResult<ProPurchaseResultModel> verification,
+  ) {
+    if (verification.errorCode == _appStorePurchaseLinkedToAnotherUserCode) {
+      return true;
+    }
+    if (verification.statusCode != 400) return false;
+
+    final String message = verification.error?.toLowerCase() ?? '';
+    return message.contains('appaccounttoken') &&
+        message.contains('backend order');
+  }
+
+  Future<void> _restoreAppStorePurchaseOwnership(
+    SK2PurchaseDetails purchase,
+    ProPendingGooglePlayPurchaseModel pending,
+    String token,
+  ) async {
+    final ApiResult<ProPurchaseResultModel> restore =
+        await ApiErrorHandler.call<ProPurchaseResultModel>(
+          () => _proCheckoutApiService.restoreAppStorePurchase(
+            productId: pending.productId,
+            signedTransactionInfo: token,
+            transactionId: _transactionId(purchase),
+            courseName: courseName,
+            lessonCount: lessonCount,
+          ),
+          showError: false,
+        );
+
+    if (restore.errorCode == _appStorePurchaseLinkedToAnotherUserCode) {
+      await _billingService.clearPendingPurchase();
+      _completeActive(
+        const ProPurchaseOutcome(
+          status: ProPurchaseOutcomeStatus.accountConflict,
+          message:
+              'This course was already purchased using your Apple Account and is linked to another Italir Pothe account. Please sign in to the original account to access it.',
+        ),
+      );
+      return;
+    }
+
+    final ProPurchaseResultModel? completed = restore.data;
+    if (!restore.isSuccess || completed == null) {
+      _completeActive(
+        const ProPurchaseOutcome(
+          status: ProPurchaseOutcomeStatus.pending,
+          message:
+              'The App Store purchase is still being checked. It will be verified automatically.',
+        ),
+      );
+      return;
+    }
+
+    await _billingService.finishVerifiedPurchase(purchase);
+    await _billingService.clearPendingPurchase();
+    purchaseResult.value = completed;
+    if (_appliedOrderIds.add(completed.orderId)) {
+      await onPurchaseCompleted();
+    }
+    final bool hasActiveCheckout =
+        _activePurchaseCompleter != null &&
+        !_activePurchaseCompleter!.isCompleted;
+    _completeActive(
+      const ProPurchaseOutcome(
+        status: ProPurchaseOutcomeStatus.completed,
+        message: 'Course purchase restored successfully.',
+      ),
+    );
+    if (!hasActiveCheckout) {
+      await _navigateToPurchasedCourse();
     }
   }
 
@@ -1187,6 +1275,12 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
           status: ProPurchaseOutcomeStatus.failed,
           message:
               'This $_storeName purchase cannot be restored automatically. Please contact support.',
+        );
+      case _appStorePurchaseLinkedToAnotherUserCode:
+        return const ProPurchaseOutcome(
+          status: ProPurchaseOutcomeStatus.accountConflict,
+          message:
+              'This course was already purchased using your Apple Account and is linked to another Italir Pothe account. Please sign in to the original account to access it.',
         );
       default:
         return null;
