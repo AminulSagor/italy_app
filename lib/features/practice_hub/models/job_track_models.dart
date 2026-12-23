@@ -394,70 +394,27 @@ class JobModuleModel {
   }
 }
 
-/// One sentence shown on the interview page before the full list is opened.
-class JobInterviewSentenceModel {
-  const JobInterviewSentenceModel({
-    required this.id,
-    required this.italianSentence,
-    required this.bengaliTranslation,
-  });
-
-  final String id;
-  final String italianSentence;
-  final String bengaliTranslation;
-
-  factory JobInterviewSentenceModel.fromJson(Map<String, dynamic> json) {
-    return JobInterviewSentenceModel(
-      id: _stringValue(json['id']),
-      italianSentence: _stringValue(json['italianSentence']),
-      bengaliTranslation: _stringValue(json['bengaliTranslation']),
-    );
-  }
-
-  Map<String, dynamic> toJson() {
-    return <String, dynamic>{
-      'id': id,
-      'italianSentence': italianSentence,
-      'bengaliTranslation': bengaliTranslation,
-    };
-  }
-}
-
 /// A career track's interview guide, written in the admin panel.
 class JobInterviewModel {
   const JobInterviewModel({
     required this.title,
     required this.subtitleBn,
-    required this.heading,
     required this.descriptionBn,
-    required this.videoTitle,
-    required this.videoFileId,
-    required this.previewSentences,
     this.module,
   });
 
   final String title;
   final String subtitleBn;
-  final String heading;
   final String descriptionBn;
-  final String videoTitle;
-  final String videoFileId;
   final JobModuleModel? module;
-  final List<JobInterviewSentenceModel> previewSentences;
 
   factory JobInterviewModel.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic>? module = _jsonMapOrNull(json['module']);
     return JobInterviewModel(
       title: _stringValue(json['title']),
       subtitleBn: _stringValue(json['subtitleBn']),
-      heading: _stringValue(json['heading']),
       descriptionBn: _stringValue(json['descriptionBn']),
-      videoTitle: _stringValue(json['videoTitle']),
-      videoFileId: _stringValue(json['videoFileId']),
       module: module == null ? null : JobModuleModel.fromJson(module),
-      previewSentences: _jsonList(json['previewSentences'])
-          .map(JobInterviewSentenceModel.fromJson)
-          .toList(growable: false),
     );
   }
 
@@ -465,14 +422,8 @@ class JobInterviewModel {
     return <String, dynamic>{
       'title': title,
       'subtitleBn': subtitleBn,
-      'heading': heading,
       'descriptionBn': descriptionBn,
-      'videoTitle': videoTitle,
-      'videoFileId': videoFileId,
       'module': module?.toJson(),
-      'previewSentences': previewSentences
-          .map((JobInterviewSentenceModel item) => item.toJson())
-          .toList(),
     };
   }
 }

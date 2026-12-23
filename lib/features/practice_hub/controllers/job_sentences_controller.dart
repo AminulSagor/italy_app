@@ -260,23 +260,11 @@ class JobSentencesController extends GetxController {
 
   /// Opens the interview sentences in the page used for every job module.
   void openInterviewSentences() {
-    final JobModuleModel? module = trackDetails.value?.interview?.module;
-    if (module != null) _showModule(module);
-  }
+    final JobInterviewModel? interview = trackDetails.value?.interview;
+    final JobModuleModel? module = interview?.module;
+    if (interview == null || module == null) return;
 
-  Future<ChapterVideoAccessModel?> loadInterviewVideoAccess({
-    bool forceRefresh = false,
-  }) async {
-    final String trackId = trackDetails.value?.id ?? '';
-    if (trackId.isEmpty) return null;
-
-    final ApiResult<ChapterVideoAccessModel> result =
-        await ApiErrorHandler.call<ChapterVideoAccessModel>(
-          () => _apiService.fetchInterviewVideoAccess(trackId: trackId),
-          showError: false,
-          errorTitle: 'video'.tr,
-        );
-    return result.isSuccess ? result.data : null;
+    _showModule(module.copyWith(name: interview.title));
   }
 
   void _showModule(JobModuleModel module) {
@@ -431,6 +419,25 @@ class JobSentencesController extends GetxController {
         source: resource.url,
         sourceType: AppPdfSourceType.network,
         sourceId: 'job_sentences_theory_pdf_viewer',
+        initialPageCount: resource.pageCount,
+      ),
+    );
+  }
+
+  void openModulePdf() {
+    final JobMediaFileModel? resource = moduleSummary.value?.theoryResource;
+    if (resource == null || !resource.isAvailable) return;
+
+    unawaited(_stopTts());
+
+    Get.to<void>(
+      () => AppPdfViewer(
+        title: resource.originalName.isEmpty
+            ? selectedModule.value?.name ?? 'PDF'
+            : resource.originalName,
+        source: resource.url,
+        sourceType: AppPdfSourceType.network,
+        sourceId: 'job_sentences_module_pdf_viewer',
         initialPageCount: resource.pageCount,
       ),
     );

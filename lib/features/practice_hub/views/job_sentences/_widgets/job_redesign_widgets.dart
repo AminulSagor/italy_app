@@ -142,3 +142,87 @@ class JobRedesignCard extends StatelessWidget {
     );
   }
 }
+
+/// Tappable row that opens a sentence list or a PDF.
+class JobActionCard extends StatelessWidget {
+  const JobActionCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.color = Colors.white,
+    this.badge,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Color color;
+  final String? badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return JobRedesignCard(
+      color: color,
+      onTap: onTap,
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 38.w,
+            height: 38.w,
+            decoration: BoxDecoration(
+              color: JobRedesignColors.softGreen,
+              borderRadius: BorderRadius.circular(10.w),
+            ),
+            child: Icon(icon, size: 21.w, color: JobRedesignColors.green),
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: jobRedesignText(16, weight: FontWeight.w800),
+                ),
+                Text(
+                  subtitle,
+                  style: jobRedesignText(
+                    12,
+                    color: JobRedesignColors.mutedText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (badge != null) ...<Widget>[
+            SizedBox(width: 8.w),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 5.w),
+              decoration: BoxDecoration(
+                color: JobRedesignColors.softGreen,
+                borderRadius: BorderRadius.circular(8.w),
+              ),
+              child: Text(
+                badge!,
+                style: jobRedesignText(
+                  11,
+                  weight: FontWeight.w800,
+                  color: JobRedesignColors.green,
+                ),
+              ),
+            ),
+          ],
+          SizedBox(width: 6.w),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 24.w,
+            color: JobRedesignColors.green,
+          ),
+        ],
+      ),
+    );
+  }
+}

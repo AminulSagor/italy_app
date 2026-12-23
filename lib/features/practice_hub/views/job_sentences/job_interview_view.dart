@@ -9,8 +9,8 @@ import '../../models/job_track_models.dart';
 import '_widgets/job_intro_video_card.dart';
 import '_widgets/job_redesign_widgets.dart';
 
-/// Interview guide of a career track: video, sample sentences, the full
-/// sentence list and the PDF. Parts the admin has not added are left out.
+/// Opened from a career track's dark green card: the introduction video, its
+/// sentences and the track's PDF. Parts the admin has not added are left out.
 class JobInterviewView extends GetView<JobSentencesController> {
   const JobInterviewView({super.key});
 
@@ -39,8 +39,8 @@ class JobInterviewView extends GetView<JobSentencesController> {
     JobCareerTrackDetailsModel details,
     JobInterviewModel interview,
   ) {
-    final JobModuleModel? module = interview.module;
-    final bool hasSentences = module != null && module.sentenceCount > 0;
+    final JobMediaFileModel? video = details.introVideo;
+    final bool hasSentences = (interview.module?.sentenceCount ?? 0) > 0;
 
     return <Widget>[
       Text(
@@ -51,11 +51,10 @@ class JobInterviewView extends GetView<JobSentencesController> {
           color: JobRedesignColors.green,
         ),
       ),
-      if (interview.heading.isNotEmpty)
-        Text(
-          interview.heading,
-          style: jobRedesignText(24, weight: FontWeight.w800, height: 1.25),
-        ),
+      Text(
+        'Il colloquio di lavoro',
+        style: jobRedesignText(24, weight: FontWeight.w800, height: 1.25),
+      ),
       if (interview.descriptionBn.isNotEmpty) ...<Widget>[
         SizedBox(height: 4.w),
         Text(
@@ -67,28 +66,17 @@ class JobInterviewView extends GetView<JobSentencesController> {
           ),
         ),
       ],
-      if (interview.videoFileId.isNotEmpty) ...<Widget>[
+      if (video != null) ...<Widget>[
         SizedBox(height: 14.w),
         _InterviewVideo(
-          key: ValueKey<String>(interview.videoFileId),
-          videoId: interview.videoFileId,
-          title: interview.videoTitle,
+          key: ValueKey<String>(video.id),
+          videoId: video.id,
+          watchedPercent: details.trackProgress.videoWatchPercent,
         ),
       ],
       if (hasSentences) ...<Widget>[
         SizedBox(height: 16.w),
-        Text(
-          module.name,
-          style: jobRedesignText(18, weight: FontWeight.w800),
-        ),
-        SizedBox(height: 8.w),
-        for (final JobInterviewSentenceModel sentence
-            in interview.previewSentences) ...<Widget>[
-          _PreviewSentence(sentence: sentence),
-          SizedBox(height: 8.w),
-        ],
-        SizedBox(height: 4.w),
-        _ActionCard(
+        JobActionCard(
           icon: Icons.article_outlined,
           title: 'বাক্য ও অডিও দেখুন',
           subtitle: "Apri l'elenco audio",
@@ -98,7 +86,7 @@ class JobInterviewView extends GetView<JobSentencesController> {
       ],
       if (details.theoryResource?.isAvailable ?? false) ...<Widget>[
         SizedBox(height: 12.w),
-        _ActionCard(
+        JobActionCard(
           icon: Icons.description_outlined,
           title: 'Apri la guida PDF',
           subtitle: 'সম্পূর্ণ নির্দেশিকা খুলুন',
@@ -114,12 +102,12 @@ class JobInterviewView extends GetView<JobSentencesController> {
 class _InterviewVideo extends StatefulWidget {
   const _InterviewVideo({
     required this.videoId,
-    required this.title,
+    required this.watchedPercent,
     super.key,
   });
 
   final String videoId;
-  final String title;
+  final int watchedPercent;
 
   @override
   State<_InterviewVideo> createState() => _InterviewVideoState();
@@ -131,14 +119,20 @@ class _InterviewVideoState extends State<_InterviewVideo> {
   @override
   Widget build(BuildContext context) {
     if (_isOpened) {
+      final JobSentencesController controller =
+          Get.find<JobSentencesController>();
+
       return JobIntroVideoCard(
         videoId: widget.videoId,
-        loadVideoAccess:
-            Get.find<JobSentencesController>().loadInterviewVideoAccess,
-        initialProgressPercent: 0,
+        loadVideoAccess: controller.loadCareerTrackVideoAccess,
+        initialProgressPercent: widget.watchedPercent,
         autoPlay: true,
-        // Watch progress is stored only for the track's introduction video.
-        onProgress: (_, _) {},
+        onProgress: (int percent, int seconds) {
+          controller.recordVideoProgress(
+            watchedPercent: percent,
+            timeSpentSeconds: seconds,
+          );
+        },
       );
     }
 
@@ -183,7 +177,7 @@ class _InterviewVideoState extends State<_InterviewVideo> {
           ),
           SizedBox(height: 14.w),
           Text(
-            widget.title,
+            'Come prepararsi',
             textAlign: TextAlign.center,
             style: jobRedesignText(
               18,
@@ -224,117 +218,6 @@ class _InterviewVideoState extends State<_InterviewVideo> {
               ),
               Icon(Icons.fullscreen_rounded, size: 20.w, color: Colors.white),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PreviewSentence extends StatelessWidget {
-  const _PreviewSentence({required this.sentence});
-
-  final JobInterviewSentenceModel sentence;
-
-  @override
-  Widget build(BuildContext context) {
-    return JobRedesignCard(
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.w),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            sentence.italianSentence,
-            style: jobRedesignText(14, weight: FontWeight.w800),
-          ),
-          if (sentence.bengaliTranslation.isNotEmpty) ...<Widget>[
-            SizedBox(height: 2.w),
-            Text(
-              sentence.bengaliTranslation,
-              style: jobRedesignText(12, color: JobRedesignColors.mutedText),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionCard extends StatelessWidget {
-  const _ActionCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.color = Colors.white,
-    this.badge,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-  final Color color;
-  final String? badge;
-
-  @override
-  Widget build(BuildContext context) {
-    return JobRedesignCard(
-      color: color,
-      onTap: onTap,
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 38.w,
-            height: 38.w,
-            decoration: BoxDecoration(
-              color: JobRedesignColors.softGreen,
-              borderRadius: BorderRadius.circular(10.w),
-            ),
-            child: Icon(icon, size: 21.w, color: JobRedesignColors.green),
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: jobRedesignText(16, weight: FontWeight.w800),
-                ),
-                Text(
-                  subtitle,
-                  style: jobRedesignText(
-                    12,
-                    color: JobRedesignColors.mutedText,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (badge != null) ...<Widget>[
-            SizedBox(width: 8.w),
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 5.w),
-              decoration: BoxDecoration(
-                color: JobRedesignColors.softGreen,
-                borderRadius: BorderRadius.circular(8.w),
-              ),
-              child: Text(
-                badge!,
-                style: jobRedesignText(
-                  11,
-                  weight: FontWeight.w800,
-                  color: JobRedesignColors.green,
-                ),
-              ),
-            ),
-          ],
-          SizedBox(width: 6.w),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: 24.w,
-            color: JobRedesignColors.green,
           ),
         ],
       ),

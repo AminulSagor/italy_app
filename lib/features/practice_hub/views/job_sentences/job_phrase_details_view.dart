@@ -11,6 +11,7 @@ import '../../../../core/services/native_ads/native_ads_service.dart';
 import '../../../../core/widgets/ads/native_ad_slot.dart';
 import '../../controllers/job_sentences_controller.dart';
 import '../../models/job_sentence_models.dart';
+import '_widgets/job_redesign_widgets.dart';
 
 class JobPhraseDetailsScreen extends GetView<JobSentencesController> {
   const JobPhraseDetailsScreen({super.key});
@@ -38,6 +39,7 @@ class JobPhraseDetailsScreen extends GetView<JobSentencesController> {
                 children: <Widget>[
                   const _PhraseDetailsHeader(),
                   SizedBox(height: 25.h),
+                  const _ModulePdfCard(),
                   const _PhraseSearchField(),
                   SizedBox(height: 31.h),
                   const _PhraseList(),
@@ -61,8 +63,8 @@ class _PhraseDetailsHeader extends GetView<JobSentencesController> {
           controller.moduleSummary.value;
 
       final String title =
-          summary?.name ??
           controller.selectedModule.value?.name ??
+          summary?.name ??
           'Job Sentences';
 
       final int completed =
@@ -100,6 +102,31 @@ class _PhraseDetailsHeader extends GetView<JobSentencesController> {
             ),
           ),
         ],
+      );
+    });
+  }
+}
+
+/// The module's own PDF. Takes no space when the admin has not added one.
+class _ModulePdfCard extends GetView<JobSentencesController> {
+  const _ModulePdfCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final bool hasPdf =
+          controller.moduleSummary.value?.theoryResource?.isAvailable ?? false;
+      if (!hasPdf) return const SizedBox.shrink();
+
+      return Padding(
+        padding: EdgeInsets.only(bottom: 18.h),
+        child: JobActionCard(
+          icon: Icons.description_outlined,
+          title: 'Apri la guida PDF',
+          subtitle: 'সম্পূর্ণ নির্দেশিকা খুলুন',
+          badge: 'PDF',
+          onTap: controller.openModulePdf,
+        ),
       );
     });
   }

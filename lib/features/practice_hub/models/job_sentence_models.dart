@@ -126,6 +126,7 @@ class JobModuleSentenceSummaryModel {
     required this.subtitleBn,
     required this.learnedSentences,
     required this.totalSentences,
+    this.theoryResource,
   });
 
   final String id;
@@ -134,13 +135,22 @@ class JobModuleSentenceSummaryModel {
   final int learnedSentences;
   final int totalSentences;
 
+  /// The module's own PDF. Null when none was added, or the server is older.
+  final JobMediaFileModel? theoryResource;
+
   factory JobModuleSentenceSummaryModel.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic>? theoryResource = _jsonMapOrNull(
+      json['theoryResource'],
+    );
     return JobModuleSentenceSummaryModel(
       id: _stringValue(json['id']),
       name: _stringValue(json['name']),
       subtitleBn: _stringValue(json['subtitleBn']),
       learnedSentences: _intValue(json['learnedSentences']),
       totalSentences: _intValue(json['totalSentences']),
+      theoryResource: theoryResource == null
+          ? null
+          : JobMediaFileModel.fromJson(theoryResource),
     );
   }
 
@@ -151,6 +161,7 @@ class JobModuleSentenceSummaryModel {
       'subtitleBn': subtitleBn,
       'learnedSentences': learnedSentences,
       'totalSentences': totalSentences,
+      'theoryResource': theoryResource?.toJson(),
     };
   }
 
@@ -160,6 +171,7 @@ class JobModuleSentenceSummaryModel {
     String? subtitleBn,
     int? learnedSentences,
     int? totalSentences,
+    JobMediaFileModel? theoryResource,
   }) {
     return JobModuleSentenceSummaryModel(
       id: id ?? this.id,
@@ -167,6 +179,7 @@ class JobModuleSentenceSummaryModel {
       subtitleBn: subtitleBn ?? this.subtitleBn,
       learnedSentences: learnedSentences ?? this.learnedSentences,
       totalSentences: totalSentences ?? this.totalSentences,
+      theoryResource: theoryResource ?? this.theoryResource,
     );
   }
 }
