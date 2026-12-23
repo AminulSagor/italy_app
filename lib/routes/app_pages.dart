@@ -130,6 +130,20 @@ import '../features/practice_hub/views/survival_italian/survival_italian_view.da
 import '../features/practice_hub/views/job_sentences/job_sentences_view.dart';
 import '../features/practice_hub/views/job_sentences/job_details_view.dart';
 import '../features/practice_hub/views/daily_challenges/daily_challenges_view.dart';
+import '../features/cefr_test/controllers/cefr_test_controller.dart';
+import '../features/cefr_test/views/cefr_checkout_view.dart';
+import '../features/cefr_test/views/cefr_detailed_results_view.dart';
+import '../features/cefr_test/views/cefr_home_view.dart';
+import '../features/cefr_test/views/cefr_packages_view.dart';
+import '../features/cefr_test/views/cefr_question_view.dart';
+import '../features/cefr_test/views/cefr_results_view.dart';
+import '../features/cefr_test/views/cefr_speaking_view.dart';
+import '../features/cefr_test/views/cefr_test_intro_view.dart';
+import '../features/play_learn/controllers/play_learn_controller.dart';
+import '../features/play_learn/views/play_learn_map_view.dart';
+import '../features/play_learn/views/play_learn_milestone_view.dart';
+import '../features/play_learn/views/play_learn_session_view.dart';
+import '../features/play_learn/views/play_learn_summary_view.dart';
 
 void _ensureShopDependencies() {
   if (!Get.isRegistered<ShopApiService>()) {
@@ -1137,6 +1151,50 @@ class AppPages {
           );
         }
       }),
+    ),
+
+    GetPage(
+      name: AppRoutes.playLearn,
+      page: () => const PlayLearnMapView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<PlayLearnController>(PlayLearnController.new, fenix: true);
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.playLearnMilestone,
+      page: () => const PlayLearnMilestoneView(),
+    ),
+    GetPage(
+      name: AppRoutes.playLearnSession,
+      page: () => const PlayLearnSessionView(),
+    ),
+    GetPage(
+      name: AppRoutes.playLearnSummary,
+      page: () => const PlayLearnSummaryView(),
+    ),
+
+    GetPage(
+      name: AppRoutes.cefrTest,
+      page: () => const CefrHomeView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<CefrTestController>(CefrTestController.new, fenix: true);
+      }),
+    ),
+    GetPage(name: AppRoutes.cefrPackages, page: () => const CefrPackagesView()),
+    GetPage(name: AppRoutes.cefrCheckout, page: () => const CefrCheckoutView()),
+    GetPage(
+      name: AppRoutes.cefrTestStart,
+      page: () => const CefrTestIntroView(),
+    ),
+    GetPage(name: AppRoutes.cefrSpeaking, page: () => const CefrSpeakingView()),
+    GetPage(
+      name: AppRoutes.cefrQuestions,
+      page: () => const CefrQuestionView(),
+    ),
+    GetPage(name: AppRoutes.cefrResults, page: () => const CefrResultsView()),
+    GetPage(
+      name: AppRoutes.cefrResultsDetail,
+      page: () => const CefrDetailedResultsView(),
     ),
 
     GetPage(

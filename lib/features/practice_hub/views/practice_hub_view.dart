@@ -9,6 +9,8 @@ import '../../../core/themes/app_font.dart';
 import '../../../core/models/rewarded_ads_models.dart';
 import '../../../core/widgets/ads/native_ad_slot.dart';
 import '../../courses/services/courses_api_service.dart';
+import '../../cefr_test/views/widgets/cefr_entry_card.dart';
+import '../../play_learn/views/widgets/play_learn_entry_card.dart';
 import '../controllers/practice_hub_controller.dart';
 import '../models/practice_hub_models.dart';
 import 'widgets/final_exam_gateway_dialog_locked.dart';
@@ -105,6 +107,10 @@ class PracticeHubView extends GetView<PracticeHubController> {
               ),
               SizedBox(height: 24.h),
               const _HorizontalPadding(child: PracticeHubSkillBuilderGrid()),
+              SizedBox(height: 24.h),
+              const _HorizontalPadding(child: PlayLearnEntryCard()),
+              SizedBox(height: 14.h),
+              const _HorizontalPadding(child: CefrEntryCard()),
               SizedBox(height: 24.h),
               const _HorizontalPadding(
                 child: NativeAdSlot(
