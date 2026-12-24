@@ -130,6 +130,7 @@ import '../features/practice_hub/controllers/job_sentences_controller.dart';
 import '../features/practice_hub/models/job_track_models.dart';
 import '../features/practice_hub/services/practice_hub_api_service.dart';
 import '../features/practice_hub/views/important_verbs/verb_details.dart';
+import '../features/practice_hub/views/survival_italian/survival_italian_redesign_view.dart';
 import '../features/practice_hub/views/survival_italian/survival_italian_view.dart';
 
 import '../features/practice_hub/views/job_sentences/job_sentences_view.dart';
@@ -1094,7 +1095,9 @@ class AppPages {
 
     GetPage(
       name: AppRoutes.survivalItalian,
-      page: () => const SurvivalItalianView(),
+      page: () => _isHomeRedesignEnabled
+          ? const SurvivalItalianRedesignView()
+          : const SurvivalItalianView(),
       binding: BindingsBuilder(() {
         if (!Get.isRegistered<PracticeHubController>()) {
           Get.lazyPut<PracticeHubController>(

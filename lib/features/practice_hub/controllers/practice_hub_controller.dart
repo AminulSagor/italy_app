@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/services/api_error_handler.dart';
 import '../../../core/widgets/app_pdf_viewer.dart';
 import '../../courses/models/course_models.dart';
@@ -15,7 +16,10 @@ import '../models/daily_challenge_models.dart';
 import '../models/practice_hub_models.dart';
 import '../models/practice_hub_pdf_model.dart';
 import '../models/survival_italian_models.dart';
+import '../services/italian_tts_service.dart';
 import '../services/practice_hub_api_service.dart';
+import '../views/survival_italian/survival_guide_view.dart';
+import 'survival_guide_controller.dart';
 import '../../../core/models/rewarded_ads_models.dart';
 import '../../../core/services/rewarded_ads/rewarded_ads_service.dart';
 
@@ -1009,6 +1013,9 @@ class PracticeHubController extends GetxController {
 
   final RxBool isSurvivalLoading = false.obs;
   final RxBool isOpeningSurvivalPdf = false.obs;
+  bool _isOpeningSurvivalGuide = false;
+  final Rxn<SurvivalMainGuideModel> survivalMainGuide =
+      Rxn<SurvivalMainGuideModel>();
   final RxString survivalError = ''.obs;
   final RxList<SurvivalSituationModel> survivalItalianItems =
       <SurvivalSituationModel>[].obs;
@@ -1090,6 +1097,7 @@ class PracticeHubController extends GetxController {
 
       survivalItalianItems.assignAll(result.data!.items);
       survivalProgress.value = result.data!.progress;
+      survivalMainGuide.value = result.data!.mainGuide;
     } finally {
       isSurvivalLoading.value = false;
     }
@@ -1104,6 +1112,74 @@ class PracticeHubController extends GetxController {
     Get.back<void>();
   }
 
+  /// Redesigned page: the ad comes before the situation's own page opens, so
+  /// nothing inside that page asks for another one.
+  Future<void> openSurvivalSituation(SurvivalSituationModel item) async {
+    if (_isOpeningSurvivalGuide) return;
+
+    _isOpeningSurvivalGuide = true;
+    try {
+      final bool allowed = await Get.find<RewardedAdsService>().gate(
+        RewardedPlacement.survivalPdf,
+        contextId: item.id,
+        rewardDescription: 'rewarded_reward_survival_pdf'.tr,
+      );
+      if (!allowed) return;
+    } finally {
+      _isOpeningSurvivalGuide = false;
+    }
+
+    _openSurvivalGuide(id: item.id, title: item.title);
+  }
+
+  void openSurvivalMainGuide() {
+    final SurvivalMainGuideModel? guide = survivalMainGuide.value;
+    if (guide == null) return;
+
+    _openSurvivalGuide(id: guide.id, title: guide.title, isMainGuide: true);
+  }
+
+  void _openSurvivalGuide({
+    required String id,
+    required String title,
+    bool isMainGuide = false,
+  }) {
+    Get.to<void>(
+      () => SurvivalGuideView(guideId: id),
+      binding: BindingsBuilder<void>(() {
+        Get.put<SurvivalGuideController>(
+          SurvivalGuideController(
+            guideId: id,
+            title: title,
+            isMainGuide: isMainGuide,
+            apiService: _practiceHubApiService,
+            ttsService: Get.find<ItalianTtsService>(),
+            practiceHubController: this,
+          ),
+          tag: id,
+        );
+      }),
+    );
+  }
+
+  /// Opens the phone's dialer with 112 typed in. The user makes the call.
+  Future<void> callSurvivalEmergencyNumber() async {
+    bool opened = false;
+    try {
+      opened = await launchUrl(Uri(scheme: 'tel', path: '112'));
+    } catch (_) {
+      // Devices without a dialer, such as some tablets.
+    }
+
+    if (!opened) {
+      Get.snackbar(
+        'Chiama 112',
+        '112 জরুরি সহায়তা',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+    }
+  }
+
   Future<void> openSurvivalPdf(SurvivalSituationModel item) async {
     if (isOpeningSurvivalPdf.value) return;
 
@@ -1114,12 +1190,22 @@ class PracticeHubController extends GetxController {
     );
     if (!allowed) return;
 
+    await showSurvivalPdf(item.id);
+  }
+
+  /// Shows the PDF without an ad. Its last page completes the situation.
+  Future<void> showSurvivalPdf(
+    String situationId, {
+    bool tracksCompletion = true,
+  }) async {
+    if (isOpeningSurvivalPdf.value) return;
+
     isOpeningSurvivalPdf.value = true;
     try {
       final ApiResult<SurvivalSituationDetailModel> result =
           await ApiErrorHandler.call<SurvivalSituationDetailModel>(
             () => _practiceHubApiService.fetchSurvivalSituationDetails(
-              situationId: item.id,
+              situationId: situationId,
             ),
           );
 
@@ -1142,7 +1228,7 @@ class PracticeHubController extends GetxController {
         source: resource.signedReadUrl,
         sourceType: PracticeHubPdfSourceType.network,
         pageCount: resource.pageCount,
-        situationId: result.data!.situation.id,
+        situationId: tracksCompletion ? result.data!.situation.id : null,
         isSituationCompleted: result.data!.situation.isCompleted,
       );
 
@@ -1194,12 +1280,19 @@ class PracticeHubController extends GetxController {
     if (document == null ||
         situationId == null ||
         document.isSituationCompleted ||
-        currentSurvivalPdfPage.value < currentSurvivalPdfTotalPages.value ||
-        _survivalCompletionRequests.contains(situationId)) {
+        currentSurvivalPdfPage.value < currentSurvivalPdfTotalPages.value) {
       return;
     }
 
-    _survivalCompletionRequests.add(situationId);
+    if (await completeSurvivalSituation(situationId)) {
+      selectedPracticePdf.value = document.copyWith(isSituationCompleted: true);
+    }
+  }
+
+  /// Returns whether the situation was saved as completed.
+  Future<bool> completeSurvivalSituation(String situationId) async {
+    if (!_survivalCompletionRequests.add(situationId)) return false;
+
     try {
       final ApiResult<void> result = await ApiErrorHandler.call<void>(
         () => _practiceHubApiService.completeSurvivalSituation(
@@ -1207,9 +1300,8 @@ class PracticeHubController extends GetxController {
         ),
         showError: false,
       );
-      if (!result.isSuccess) return;
+      if (!result.isSuccess) return false;
 
-      selectedPracticePdf.value = document.copyWith(isSituationCompleted: true);
       final int index = survivalItalianItems.indexWhere(
         (SurvivalSituationModel item) => item.id == situationId,
       );
@@ -1231,6 +1323,7 @@ class PracticeHubController extends GetxController {
         survivalItalianItems.refresh();
         loadPracticeHubOverview();
       }
+      return true;
     } finally {
       _survivalCompletionRequests.remove(situationId);
     }
