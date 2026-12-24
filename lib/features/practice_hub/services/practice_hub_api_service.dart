@@ -6,6 +6,8 @@ import '../../../core/utils/local_date.dart';
 import '../models/daily_challenge_models.dart';
 import '../models/practice_hub_models.dart';
 import '../models/survival_italian_models.dart';
+import '../../courses/sub_features/chapter_detail/models/chapter_detail_models.dart'
+    show ChapterVideoAccessModel;
 
 class PracticeHubApiService {
   PracticeHubApiService({required ApiClient apiClient})
@@ -130,6 +132,38 @@ class PracticeHubApiService {
       '/survival-italian/situations/$situationId',
     );
     return SurvivalSituationDetailModel.fromJson(_responseMap(response));
+  }
+
+  Future<ChapterVideoAccessModel> fetchSurvivalVideoAccess({
+    required String situationId,
+  }) async {
+    final Response<dynamic> response = await _apiClient.dio.get(
+      '/survival-italian/situations/$situationId/video-access',
+    );
+    return ChapterVideoAccessModel.fromJson(_responseMap(response));
+  }
+
+  Future<List<SurvivalSentenceModel>> fetchSurvivalSentences({
+    required String situationId,
+  }) async {
+    final List<SurvivalSentenceModel> sentences = <SurvivalSentenceModel>[];
+    int page = 1;
+    int totalPages = 1;
+
+    do {
+      final Response<dynamic> response = await _apiClient.dio.get(
+        '/survival-italian/situations/$situationId/sentences',
+        queryParameters: <String, dynamic>{'page': page, 'limit': 100},
+      );
+      final Map<String, dynamic> data = _responseMap(response);
+      sentences.addAll(
+        _jsonList(data['items']).map(SurvivalSentenceModel.fromJson),
+      );
+      totalPages = _intValue(_jsonMap(data['meta'])['totalPages'], fallback: 1);
+      page += 1;
+    } while (page <= totalPages);
+
+    return sentences;
   }
 
   Future<void> completeSurvivalSituation({required String situationId}) async {

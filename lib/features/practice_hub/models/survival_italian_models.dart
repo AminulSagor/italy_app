@@ -112,16 +112,71 @@ class SurvivalSituationModel {
   }
 }
 
+/// The admin's main introduction, opened from the page's green card.
+class SurvivalMainGuideModel {
+  const SurvivalMainGuideModel({
+    required this.id,
+    required this.title,
+    this.subtitleBn,
+  });
+
+  final String id;
+  final String title;
+  final String? subtitleBn;
+
+  factory SurvivalMainGuideModel.fromJson(Map<String, dynamic> json) {
+    return SurvivalMainGuideModel(
+      id: json['id']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      subtitleBn: _nullableString(json['subtitleBn']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'title': title,
+      'subtitleBn': subtitleBn,
+    };
+  }
+}
+
+class SurvivalSentenceModel {
+  const SurvivalSentenceModel({
+    required this.id,
+    required this.italianSentence,
+    required this.bengaliTranslation,
+  });
+
+  final String id;
+  final String italianSentence;
+  final String bengaliTranslation;
+
+  factory SurvivalSentenceModel.fromJson(Map<String, dynamic> json) {
+    return SurvivalSentenceModel(
+      id: json['id']?.toString() ?? '',
+      italianSentence: json['italianSentence']?.toString() ?? '',
+      bengaliTranslation: json['bengaliTranslation']?.toString() ?? '',
+    );
+  }
+}
+
 class SurvivalSituationsResponseModel {
   const SurvivalSituationsResponseModel({
     required this.items,
     required this.progress,
+    this.mainGuide,
   });
+
+  final SurvivalMainGuideModel? mainGuide;
 
   final List<SurvivalSituationModel> items;
   final SurvivalProgressSummaryModel progress;
 
   factory SurvivalSituationsResponseModel.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic>? mainGuideJson = _jsonMapOrNull(
+      json['mainGuide'],
+    );
     return SurvivalSituationsResponseModel(
       items: _jsonList(json['items'])
           .map(SurvivalSituationModel.fromJson)
@@ -129,6 +184,9 @@ class SurvivalSituationsResponseModel {
       progress: SurvivalProgressSummaryModel.fromJson(
         _jsonMap(json['progress']),
       ),
+      mainGuide: mainGuideJson == null
+          ? null
+          : SurvivalMainGuideModel.fromJson(mainGuideJson),
     );
   }
 
@@ -138,6 +196,7 @@ class SurvivalSituationsResponseModel {
           .map((SurvivalSituationModel item) => item.toJson())
           .toList(growable: false),
       'progress': progress.toJson(),
+      'mainGuide': mainGuide?.toJson(),
     };
   }
 
@@ -148,6 +207,7 @@ class SurvivalSituationsResponseModel {
     return SurvivalSituationsResponseModel(
       items: items ?? this.items,
       progress: progress ?? this.progress,
+      mainGuide: mainGuide,
     );
   }
 }
@@ -212,10 +272,20 @@ class SurvivalSituationDetailModel {
   const SurvivalSituationDetailModel({
     required this.situation,
     this.resource,
+    this.videoTitle,
+    this.videoTitleBn,
+    this.description,
+    this.videoFileId,
+    this.sentenceCount = 0,
   });
 
   final SurvivalSituationModel situation;
   final SurvivalResourceModel? resource;
+  final String? videoTitle;
+  final String? videoTitleBn;
+  final String? description;
+  final String? videoFileId;
+  final int sentenceCount;
 
   factory SurvivalSituationDetailModel.fromJson(Map<String, dynamic> json) {
     final Map<String, dynamic>? resourceJson = _jsonMapOrNull(json['resource']);
@@ -224,6 +294,11 @@ class SurvivalSituationDetailModel {
       resource: resourceJson == null
           ? null
           : SurvivalResourceModel.fromJson(resourceJson),
+      videoTitle: _nullableString(json['videoTitle']),
+      videoTitleBn: _nullableString(json['videoTitleBn']),
+      description: _nullableString(json['description']),
+      videoFileId: _nullableString(json['videoFileId']),
+      sentenceCount: _intValue(json['sentenceCount']),
     );
   }
 
@@ -231,6 +306,11 @@ class SurvivalSituationDetailModel {
     return <String, dynamic>{
       ...situation.toJson(),
       'resource': resource?.toJson(),
+      'videoTitle': videoTitle,
+      'videoTitleBn': videoTitleBn,
+      'description': description,
+      'videoFileId': videoFileId,
+      'sentenceCount': sentenceCount,
     };
   }
 
@@ -242,6 +322,11 @@ class SurvivalSituationDetailModel {
     return SurvivalSituationDetailModel(
       situation: situation ?? this.situation,
       resource: clearResource ? null : resource ?? this.resource,
+      videoTitle: videoTitle,
+      videoTitleBn: videoTitleBn,
+      description: description,
+      videoFileId: videoFileId,
+      sentenceCount: sentenceCount,
     );
   }
 }

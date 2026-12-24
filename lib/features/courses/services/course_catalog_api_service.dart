@@ -14,9 +14,10 @@ class CourseCatalogApiService {
     required int page,
     required int limit,
     String search = '',
+    bool includeUserAccess = false,
   }) async {
     final Response<dynamic> response = await _apiClient.dio.get(
-      '/courses/catalog',
+      includeUserAccess ? '/courses/me/catalog' : '/courses/catalog',
       queryParameters: <String, dynamic>{
         'page': page,
         'limit': limit,
@@ -52,6 +53,8 @@ class CourseCatalogApiService {
     return course.copyWith(
       progressLabel: '${percent.round()}%',
       progress: progress,
+      completedLessons: (body['completedLessons'] as num?)?.toInt(),
+      totalLessons: (body['totalLessons'] as num?)?.toInt(),
     );
   }
 
@@ -60,6 +63,11 @@ class CourseCatalogApiService {
     final String subtitle = _stringValue(json['subtitle']).isNotEmpty
         ? _stringValue(json['subtitle'])
         : _stringValue(json['description']);
+    final dynamic userAccess = json['userAccess'];
+    final dynamic rawPercent = json['progressPercent'];
+    final double? percent = rawPercent == null
+        ? null
+        : double.tryParse(rawPercent.toString());
 
     return CourseCardModel(
       id: id,
@@ -67,10 +75,11 @@ class CourseCatalogApiService {
       chapterId: _stringValue(json['chapterId']),
       title: _fallbackString(json['title'], 'Untitled Course'),
       subtitle: subtitle,
-      progressLabel: '-',
-      progress: 0,
+      progressLabel: percent == null ? '-' : '${percent.round()}%',
+      progress: ((percent ?? 0) / 100).clamp(0.0, 1.0).toDouble(),
       statusLabel: 'ACTIVE',
       state: CourseCardState.active,
+      isEnrolled: userAccess is Map ? userAccess['isEnrolled'] == true : null,
     );
   }
 

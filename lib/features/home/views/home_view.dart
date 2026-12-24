@@ -8,6 +8,7 @@ import '../../../core/models/rewarded_ads_models.dart';
 import '../../../core/widgets/ads/native_ad_slot.dart';
 import '../controllers/home_controller.dart';
 import '../models/home_models.dart';
+import '../redesign/home_redesign_view.dart';
 import '../widgets/current_chapter_card.dart';
 import '../widgets/daily_overview_section.dart';
 import '../widgets/home_action_cards.dart';
@@ -52,6 +53,17 @@ class HomeView extends GetView<HomeController> {
             return _HomeInitialErrorView(
               message: errorMessage,
               onRetry: controller.refreshDashboard,
+            );
+          }
+
+          // The server can turn the redesign off, which restores the
+          // previous Home below.
+          if (data.isRedesignEnabled) {
+            return HomeRedesignView(
+              errorBannerBuilder: (String message) => _HomeRefreshErrorBanner(
+                message: message,
+                onRetry: controller.refreshDashboard,
+              ),
             );
           }
 

@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 
 import '../../../features/ai_chat/ai_chat_view.dart';
 import '../../../features/cv_generation/views/cv_home_view.dart';
+import '../../../features/home/controllers/home_controller.dart';
 import '../../../features/home/views/home_view.dart';
 import '../../../features/leaderboard/views/leaderboard_view.dart';
 import '../../../features/messages/controllers/messages_controller.dart';
@@ -16,6 +17,7 @@ import '../../../features/practice_hub/views/practice_hub_view.dart';
 import '../../controllers/user_session_controller.dart';
 import '../app_home_bottom_navigation_bar.dart';
 import '../app_home_top_bar.dart';
+import '../app_redesign_navigation.dart';
 import '../custom_drawer.dart';
 import 'navbar_and_appbar_wrapper_controller.dart';
 
@@ -59,6 +61,8 @@ class NavbarAndAppbarWrapper
         final UserSessionController session =
         Get.find<UserSessionController>();
 
+        final HomeController homeController = Get.find<HomeController>();
+
         final MessagesController messagesController =
         Get.find<MessagesController>();
 
@@ -97,7 +101,24 @@ class NavbarAndAppbarWrapper
                     AppHomeTopBar.preferredHeight,
                   ),
                   child: Obx(
-                        () => AppHomeTopBar(
+                        () => homeController.dashboard.value.isRedesignEnabled
+                        ? AppRedesignTopBar(
+                      greeting: controller.greetingKey.value.tr,
+                      userName: session.displayName.trim(),
+                      avatarUrl: session.avatarUrl,
+                      streakLabel: '${session.currentStreakDays}d',
+                      showNotificationDot:
+                      controller.hasUnreadNotifications.value,
+                      messageCount:
+                      messagesController.totalUnreadMessageCount,
+                      onNotificationTap: controller.openNotifications,
+                      onMessageTap: controller.openMessages,
+                      onProfileTap: () {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        scaffoldKey.currentState?.openDrawer();
+                      },
+                    )
+                        : AppHomeTopBar(
                           greeting: controller.greetingKey.value.tr,
                       userName: session.displayName.trim(),
                       avatarUrl: session.avatarUrl,
@@ -182,7 +203,12 @@ class NavbarAndAppbarWrapper
                 bottomNavigationBar: isKeyboardVisible
                     ? null
                     : Obx(
-                      () => AppHomeBottomNavigationBar(
+                      () => homeController.dashboard.value.isRedesignEnabled
+                      ? AppRedesignBottomBar(
+                    selectedIndex: controller.currentIndex.value,
+                    onTap: controller.onBottomNavTap,
+                  )
+                      : AppHomeBottomNavigationBar(
                     selectedIndex:
                     controller.currentIndex.value,
                     items:

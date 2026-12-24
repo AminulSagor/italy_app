@@ -251,6 +251,23 @@ class JobSentencesController extends GetxController {
       rewardDescription: 'rewarded_reward_career_module'.tr,
     );
     if (!allowed) return;
+    _showModule(module);
+  }
+
+  void openInterview() {
+    Get.toNamed<void>(AppRoutes.jobInterview);
+  }
+
+  /// Opens the interview sentences in the page used for every job module.
+  void openInterviewSentences() {
+    final JobInterviewModel? interview = trackDetails.value?.interview;
+    final JobModuleModel? module = interview?.module;
+    if (interview == null || module == null) return;
+
+    _showModule(module.copyWith(name: interview.title));
+  }
+
+  void _showModule(JobModuleModel module) {
     selectedModule.value = module;
     moduleSummary.value = null;
     sentences.clear();
@@ -402,6 +419,25 @@ class JobSentencesController extends GetxController {
         source: resource.url,
         sourceType: AppPdfSourceType.network,
         sourceId: 'job_sentences_theory_pdf_viewer',
+        initialPageCount: resource.pageCount,
+      ),
+    );
+  }
+
+  void openModulePdf() {
+    final JobMediaFileModel? resource = moduleSummary.value?.theoryResource;
+    if (resource == null || !resource.isAvailable) return;
+
+    unawaited(_stopTts());
+
+    Get.to<void>(
+      () => AppPdfViewer(
+        title: resource.originalName.isEmpty
+            ? selectedModule.value?.name ?? 'PDF'
+            : resource.originalName,
+        source: resource.url,
+        sourceType: AppPdfSourceType.network,
+        sourceId: 'job_sentences_module_pdf_viewer',
         initialPageCount: resource.pageCount,
       ),
     );

@@ -13,9 +13,17 @@ import '../../../../courses/services/course_catalog_api_service.dart';
 class CourseCatalogController extends GetxController {
   CourseCatalogController({
     required CourseCatalogApiService courseCatalogApiService,
+    this.includeUserAccess = false,
   }) : _courseCatalogApiService = courseCatalogApiService;
 
   static const int _pageSize = 10;
+  static const String allFilter = 'all';
+  static const String inProgressFilter = 'in_progress';
+
+  /// The redesigned catalog also needs enrollment and saved progress.
+  final bool includeUserAccess;
+  final RxString selectedFilter = allFilter.obs;
+  final RxInt totalCourses = 0.obs;
 
   final CourseCatalogApiService _courseCatalogApiService;
   final TextEditingController searchController = TextEditingController();
@@ -81,6 +89,7 @@ class CourseCatalogController extends GetxController {
               page: page,
               limit: _pageSize,
               search: searchQuery.value,
+              includeUserAccess: includeUserAccess,
             ),
             showError: showError,
             errorTitle: 'Courses',
@@ -107,6 +116,7 @@ class CourseCatalogController extends GetxController {
       }
       _currentPage = pageData.meta.page;
       _totalPages = pageData.meta.totalPages;
+      totalCourses.value = pageData.meta.total;
       unawaited(_loadProgress(pageData.items, requestVersion));
     } finally {
       if (requestVersion == _requestVersion) {
@@ -117,7 +127,41 @@ class CourseCatalogController extends GetxController {
         }
       }
     }
+
+    // Filters work on loaded courses, so a filtered list needs every page.
+    if (requestVersion == _requestVersion &&
+        selectedFilter.value != allFilter &&
+        errorMessage.value.isEmpty &&
+        hasMore) {
+      await loadCourses(reset: false);
+    }
   }
+
+  void selectFilter(String filter) {
+    selectedFilter.value = filter;
+    if (filter != allFilter && hasMore) {
+      unawaited(loadCourses(reset: false));
+    }
+  }
+
+  List<CourseCardModel> get filteredCourses {
+    final String filter = selectedFilter.value;
+    if (filter == allFilter) return courses.toList(growable: false);
+    if (filter == inProgressFilter) {
+      return courses.where(isInProgress).toList(growable: false);
+    }
+
+    final RegExp level = RegExp('\\b$filter\\b', caseSensitive: false);
+    return courses
+        .where(
+          (CourseCardModel course) =>
+              level.hasMatch('${course.title} ${course.subtitle}'),
+        )
+        .toList(growable: false);
+  }
+
+  static bool isInProgress(CourseCardModel course) =>
+      course.progress > 0 && course.progress < 1;
 
 
   Future<void> _loadProgress(

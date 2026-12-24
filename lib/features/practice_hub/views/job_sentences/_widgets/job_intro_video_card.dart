@@ -21,6 +21,7 @@ class JobIntroVideoCard extends StatefulWidget {
     required this.loadVideoAccess,
     required this.initialProgressPercent,
     required this.onProgress,
+    this.autoPlay = false,
     super.key,
   });
 
@@ -29,6 +30,9 @@ class JobIntroVideoCard extends StatefulWidget {
   loadVideoAccess;
   final int initialProgressPercent;
   final void Function(int watchedPercent, int timeSpentSeconds) onProgress;
+
+  /// Starts playing once loaded, for cards opened by a play button.
+  final bool autoPlay;
 
   @override
   State<JobIntroVideoCard> createState() => _JobIntroVideoCardState();
@@ -64,9 +68,13 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
     );
     _lastReportedPercent = widget.initialProgressPercent.clamp(0, 100).toInt();
     _hasWatchedFullyNotifier = ValueNotifier<bool>(_lastReportedPercent >= 100);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _ensurePlayerInitialized();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _ensurePlayerInitialized();
+      if (mounted &&
+          widget.autoPlay &&
+          _videoController?.value.isInitialized == true) {
+        await _play();
       }
     });
   }

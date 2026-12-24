@@ -394,6 +394,40 @@ class JobModuleModel {
   }
 }
 
+/// A career track's interview guide, written in the admin panel.
+class JobInterviewModel {
+  const JobInterviewModel({
+    required this.title,
+    required this.subtitleBn,
+    required this.descriptionBn,
+    this.module,
+  });
+
+  final String title;
+  final String subtitleBn;
+  final String descriptionBn;
+  final JobModuleModel? module;
+
+  factory JobInterviewModel.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic>? module = _jsonMapOrNull(json['module']);
+    return JobInterviewModel(
+      title: _stringValue(json['title']),
+      subtitleBn: _stringValue(json['subtitleBn']),
+      descriptionBn: _stringValue(json['descriptionBn']),
+      module: module == null ? null : JobModuleModel.fromJson(module),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'title': title,
+      'subtitleBn': subtitleBn,
+      'descriptionBn': descriptionBn,
+      'module': module?.toJson(),
+    };
+  }
+}
+
 class JobCareerTrackDetailsModel {
   const JobCareerTrackDetailsModel({
     required this.id,
@@ -408,6 +442,7 @@ class JobCareerTrackDetailsModel {
     required this.modules,
     this.introVideo,
     this.theoryResource,
+    this.interview,
   });
 
   final String id;
@@ -419,6 +454,9 @@ class JobCareerTrackDetailsModel {
   final int sortOrder;
   final JobMediaFileModel? introVideo;
   final JobMediaFileModel? theoryResource;
+
+  /// Null when the admin has not written one, or the server is older.
+  final JobInterviewModel? interview;
   final JobTrackProgressModel trackProgress;
   final JobLearningSummaryModel progress;
   final List<JobModuleModel> modules;
@@ -428,6 +466,7 @@ class JobCareerTrackDetailsModel {
     final Map<String, dynamic>? theoryResource = _jsonMapOrNull(
       json['theoryResource'],
     );
+    final Map<String, dynamic>? interview = _jsonMapOrNull(json['interview']);
     return JobCareerTrackDetailsModel(
       id: _stringValue(json['id']),
       title: _stringValue(json['title']),
@@ -442,6 +481,9 @@ class JobCareerTrackDetailsModel {
       theoryResource: theoryResource == null
           ? null
           : JobMediaFileModel.fromJson(theoryResource),
+      interview: interview == null
+          ? null
+          : JobInterviewModel.fromJson(interview),
       trackProgress: JobTrackProgressModel.fromJson(
         _jsonMap(json['trackProgress']),
       ),
@@ -463,6 +505,7 @@ class JobCareerTrackDetailsModel {
       'sortOrder': sortOrder,
       'introVideo': introVideo?.toJson(),
       'theoryResource': theoryResource?.toJson(),
+      'interview': interview?.toJson(),
       'trackProgress': trackProgress.toJson(),
       'progress': progress.toJson(),
       'modules': modules.map((JobModuleModel item) => item.toJson()).toList(),
@@ -479,6 +522,7 @@ class JobCareerTrackDetailsModel {
     int? sortOrder,
     JobMediaFileModel? introVideo,
     JobMediaFileModel? theoryResource,
+    JobInterviewModel? interview,
     JobTrackProgressModel? trackProgress,
     JobLearningSummaryModel? progress,
     List<JobModuleModel>? modules,
@@ -493,6 +537,7 @@ class JobCareerTrackDetailsModel {
       sortOrder: sortOrder ?? this.sortOrder,
       introVideo: introVideo ?? this.introVideo,
       theoryResource: theoryResource ?? this.theoryResource,
+      interview: interview ?? this.interview,
       trackProgress: trackProgress ?? this.trackProgress,
       progress: progress ?? this.progress,
       modules: modules ?? this.modules,

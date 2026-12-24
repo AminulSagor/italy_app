@@ -44,6 +44,7 @@ class AppRoutes {
   static const String orderSummary = '/shop/order-summary';
   static const String checkout = '/shop/checkout';
   static const String purchaseCompleted = '/purchase-completed';
+  static const String dailyStreak = '/daily-streak';
   static const String streakFreeze = '/streak-freeze';
   static const String streakFreezeOrderSummary = '/streak-freeze/order-summary';
   static const cvCreditStore = '/cv-credit-store';
@@ -69,6 +70,7 @@ class AppRoutes {
   static const String survivalItalian = '/practice-hub/survival-italian';
   static const String jobSentences = '/practice-hub/job-sentences';
   static const String jobDetails = '/practice-hub/job-details';
+  static const String jobInterview = '/practice-hub/job-interview';
   static const String jobPhraseDetails = '/practice-hub/job-phrase-details';
   static const String dailyChallenges = '/practice-hub/daily-challenges';
   static const String cvBuilder = '/cv-builder';

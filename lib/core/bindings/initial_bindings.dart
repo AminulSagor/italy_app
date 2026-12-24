@@ -11,9 +11,11 @@ import '../../features/ai_chat/services/ai_tutor_voice_service.dart';
 import '../../features/courses/controllers/courses_controller.dart';
 import '../../features/courses/services/courses_api_service.dart';
 import '../../features/courses/services/course_device_access_service.dart';
+import '../../features/courses/services/course_catalog_api_service.dart';
 import '../../features/cv_generation/controllers/cv_home_controller.dart';
 import '../../features/cv_generation/services/resume_studio_api_service.dart';
 import '../../features/home/controllers/home_controller.dart';
+import '../../features/home/redesign/home_courses_controller.dart';
 import '../../features/home/services/home_api_service.dart';
 import '../../features/drawer_features/settings/services/user_settings_service.dart';
 import '../../features/drawer_features/shop/controllers/google_play_purchase_controller.dart';
@@ -172,6 +174,15 @@ class InitialBindings extends Bindings {
         homeApiService: Get.find<HomeApiService>(),
         homeDashboardCacheService: Get.find<HomeDashboardCacheService>(),
         userSessionController: Get.find<UserSessionController>(),
+      ),
+      fenix: true,
+    );
+    Get.lazyPut<HomeCoursesController>(
+      () => HomeCoursesController(
+        courseCatalogApiService: CourseCatalogApiService(
+          apiClient: Get.find<ApiClient>(),
+        ),
+        homeController: Get.find<HomeController>(),
       ),
       fenix: true,
     );
