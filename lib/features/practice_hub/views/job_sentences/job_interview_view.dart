@@ -51,10 +51,6 @@ class JobInterviewView extends GetView<JobSentencesController> {
           color: JobRedesignColors.green,
         ),
       ),
-      Text(
-        'Il colloquio di lavoro',
-        style: jobRedesignText(24, weight: FontWeight.w800, height: 1.25),
-      ),
       if (interview.descriptionBn.isNotEmpty) ...<Widget>[
         SizedBox(height: 4.w),
         Text(
