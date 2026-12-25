@@ -349,9 +349,15 @@ class ProCheckoutController extends GetxController with WidgetsBindingObserver {
 
   ProStoreProductModel? get _availableAppStoreOfferProduct {
     if (!Platform.isIOS) return null;
-    return order.value?.purchaseOptions.firstWhereOrNull(
+    final ProOrderModel? currentOrder = order.value;
+    if (currentOrder == null) return null;
+
+    // The regular App Store quote omits the offer ID; the option retains it.
+    return currentOrder.purchaseOptions.firstWhereOrNull(
       (ProStoreProductModel product) =>
-          product.provider == 'app_store' && product.offerId.isNotEmpty,
+          product.id == currentOrder.selectedProviderProductId &&
+          product.provider == 'app_store' &&
+          product.offerId.isNotEmpty,
     );
   }
 
