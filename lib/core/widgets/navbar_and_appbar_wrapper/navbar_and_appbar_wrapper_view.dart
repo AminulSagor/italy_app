@@ -12,6 +12,7 @@ import '../../../features/home/views/home_view.dart';
 import '../../../features/leaderboard/views/leaderboard_view.dart';
 import '../../../features/messages/controllers/messages_controller.dart';
 import '../../../features/messages/sub-feature/call/service/incoming_call_coordinator.dart';
+import '../../../features/practice_hub/views/practice_hub_redesign_view.dart';
 import '../../../features/practice_hub/views/practice_hub_view.dart';
 
 import '../../controllers/user_session_controller.dart';
@@ -103,6 +104,9 @@ class NavbarAndAppbarWrapper
                   child: Obx(
                         () => homeController.dashboard.value.isRedesignEnabled
                         ? AppRedesignTopBar(
+                      gradient: controller.currentIndex.value == 1
+                          ? PracticeHubRedesignView.headerGradient
+                          : null,
                       greeting: controller.greetingKey.value.tr,
                       userName: session.displayName.trim(),
                       avatarUrl: session.avatarUrl,

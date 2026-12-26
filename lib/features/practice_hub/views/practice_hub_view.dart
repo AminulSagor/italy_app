@@ -9,8 +9,10 @@ import '../../../core/themes/app_font.dart';
 import '../../../core/models/rewarded_ads_models.dart';
 import '../../../core/widgets/ads/native_ad_slot.dart';
 import '../../courses/services/courses_api_service.dart';
+import '../../home/controllers/home_controller.dart';
 import '../controllers/practice_hub_controller.dart';
 import '../models/practice_hub_models.dart';
+import 'practice_hub_redesign_view.dart';
 import 'widgets/final_exam_gateway_dialog_locked.dart';
 import 'widgets/final_exam_gateway_dialog_unlocked.dart';
 import '../services/practice_hub_api_service.dart';
@@ -19,8 +21,22 @@ import '_widgets/practice_hub_final_exam_card.dart';
 import '_widgets/practice_hub_skill_builder_grid.dart';
 import '_widgets/practice_hub_webinar_card.dart';
 
-class PracticeHubView extends GetView<PracticeHubController> {
+/// The server can turn the redesign off, which restores the previous page.
+class PracticeHubView extends StatelessWidget {
   const PracticeHubView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(
+      () => Get.find<HomeController>().dashboard.value.isRedesignEnabled
+          ? const PracticeHubRedesignView()
+          : const _PreviousPracticeHubView(),
+    );
+  }
+}
+
+class _PreviousPracticeHubView extends GetView<PracticeHubController> {
+  const _PreviousPracticeHubView();
 
   @override
   PracticeHubController get controller {

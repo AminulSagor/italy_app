@@ -232,6 +232,7 @@ void main() {
                       onCils: () => examTaps.add('cils'),
                       onDailyStreak: () => examTaps.add('streak'),
                       onDailyChallenges: ignore,
+                      onWebinar: ignore,
                       onWhatsApp: ignore,
                       onWatchVideos: ignore,
                     ),
