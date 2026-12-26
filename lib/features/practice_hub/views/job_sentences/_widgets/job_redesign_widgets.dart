@@ -41,17 +41,24 @@ class JobRedesignPage extends StatelessWidget {
   final List<Widget> children;
   final Future<void> Function()? onRefresh;
 
+  /// Keeps the child's key on the outer widget, so the list can track it.
+  static Widget _withSidePadding(Widget child) => child is JobFullWidth
+      ? child
+      : Padding(
+          key: child.key,
+          padding: EdgeInsets.symmetric(horizontal: 18.w),
+          child: child,
+        );
+
   @override
   Widget build(BuildContext context) {
     final Widget list = ListView(
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
       ),
-      padding: EdgeInsets.fromLTRB(
-        18.w,
-        12.w,
-        18.w,
-        32.w + MediaQuery.paddingOf(context).bottom,
+      padding: EdgeInsets.only(
+        top: 12.w,
+        bottom: 32.w + MediaQuery.paddingOf(context).bottom,
       ),
       children: <Widget>[
         Row(
@@ -88,7 +95,7 @@ class JobRedesignPage extends StatelessWidget {
         ),
         SizedBox(height: 14.w),
         ...children,
-      ],
+      ].map(_withSidePadding).toList(growable: false),
     );
 
     return Scaffold(
@@ -105,6 +112,16 @@ class JobRedesignPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A [JobRedesignPage] child that reaches both screen edges.
+class JobFullWidth extends StatelessWidget {
+  const JobFullWidth({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// Rounded surface with a thin border and an optional tap action.
@@ -138,6 +155,40 @@ class JobRedesignCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(padding: padding ?? EdgeInsets.all(12.w), child: child),
+      ),
+    );
+  }
+}
+
+/// Green cover shown before a full-width video starts. As tall as the 16:9
+/// player, so the page does not jump, and taller only if its texts need it.
+class JobVideoCover extends StatelessWidget {
+  const JobVideoCover({
+    required this.children,
+    required this.onTap,
+    this.padding,
+    this.mainAxisAlignment = MainAxisAlignment.center,
+    super.key,
+  });
+
+  final List<Widget> children;
+  final VoidCallback onTap;
+  final EdgeInsetsGeometry? padding;
+  final MainAxisAlignment mainAxisAlignment;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: MediaQuery.sizeOf(context).width * 9 / 16,
+      ),
+      child: JobRedesignCard(
+        color: JobRedesignColors.darkGreen,
+        borderColor: JobRedesignColors.darkGreen,
+        radius: 0,
+        padding: padding,
+        onTap: onTap,
+        child: Column(mainAxisAlignment: mainAxisAlignment, children: children),
       ),
     );
   }

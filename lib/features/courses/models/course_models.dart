@@ -73,6 +73,7 @@ class CourseCardModel {
   final int? completedLessons;
   final int? totalLessons;
   final bool? isEnrolled;
+  final String? thumbnailUrl;
 
   const CourseCardModel({
     required this.id,
@@ -87,6 +88,7 @@ class CourseCardModel {
     this.completedLessons,
     this.totalLessons,
     this.isEnrolled,
+    this.thumbnailUrl,
   });
 
   factory CourseCardModel.fromJson(Map<String, dynamic> json) {
@@ -106,6 +108,7 @@ class CourseCardModel {
       completedLessons: (json['completedLessons'] as num?)?.toInt(),
       totalLessons: (json['totalLessons'] as num?)?.toInt(),
       isEnrolled: json['isEnrolled'] as bool?,
+      thumbnailUrl: json['thumbnailUrl'] as String?,
     );
   }
 
@@ -123,6 +126,7 @@ class CourseCardModel {
       if (completedLessons != null) 'completedLessons': completedLessons,
       if (totalLessons != null) 'totalLessons': totalLessons,
       if (isEnrolled != null) 'isEnrolled': isEnrolled,
+      if (thumbnailUrl != null) 'thumbnailUrl': thumbnailUrl,
     };
   }
 
@@ -130,6 +134,7 @@ class CourseCardModel {
     int? completedLessons,
     int? totalLessons,
     bool? isEnrolled,
+    String? thumbnailUrl,
     String? id,
     String? courseId,
     String? chapterId,
@@ -153,6 +158,7 @@ class CourseCardModel {
       completedLessons: completedLessons ?? this.completedLessons,
       totalLessons: totalLessons ?? this.totalLessons,
       isEnrolled: isEnrolled ?? this.isEnrolled,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
     );
   }
 }

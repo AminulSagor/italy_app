@@ -409,6 +409,7 @@ class AllCoursesCard extends StatelessWidget {
       edgeColor: const Color(0xFFD1D5DB),
       glow: Colors.black.withValues(alpha: 0.08),
       gradient: courseCardGradient(course.id),
+      background: courseCardBackground(course),
       onTap: onTap,
       semanticLabel: '${course.title}, ${courseActionLabel(course)}',
       padding: EdgeInsets.fromLTRB(16.w, 15.w, 16.w, 14.w),

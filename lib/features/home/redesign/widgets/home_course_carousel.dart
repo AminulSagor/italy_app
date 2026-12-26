@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
+import '../../../../core/widgets/course_card_thumbnail.dart';
 import '../../../../core/widgets/redesign_surface.dart';
 import '../../../courses/models/course_models.dart';
 
-/// Dark backgrounds used until courses have their own photos.
+/// Dark backgrounds for courses without a thumbnail.
 const List<List<Color>> kCourseCardGradients = <List<Color>>[
   <Color>[Color(0xFF141414), Color(0xFF2B2119), Color(0xFF6B4A24)],
   <Color>[Color(0xFF141414), Color(0xFF2E2E2E), Color(0xFF707070)],
@@ -20,6 +21,11 @@ LinearGradient courseCardGradient(String courseId) {
     end: Alignment.topRight,
     colors: kCourseCardGradients[seed % kCourseCardGradients.length],
   );
+}
+
+Widget? courseCardBackground(CourseCardModel course) {
+  final String? url = course.thumbnailUrl;
+  return url == null ? null : CourseCardThumbnail(url: url);
 }
 
 String courseActionLabel(CourseCardModel course) {
@@ -77,6 +83,7 @@ class _HomeCourseCard extends StatelessWidget {
       borderColor: RedesignColors.edge,
       edgeColor: RedesignColors.edge,
       gradient: courseCardGradient(course.id),
+      background: courseCardBackground(course),
       onTap: onTap,
       semanticLabel: '${course.title}, ${courseActionLabel(course)}',
       padding: EdgeInsets.fromLTRB(20.w, 20.w, 20.w, 19.w),

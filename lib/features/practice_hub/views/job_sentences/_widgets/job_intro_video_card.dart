@@ -22,6 +22,8 @@ class JobIntroVideoCard extends StatefulWidget {
     required this.initialProgressPercent,
     required this.onProgress,
     this.autoPlay = false,
+    this.label,
+    this.fullWidth = false,
     super.key,
   });
 
@@ -33,6 +35,12 @@ class JobIntroVideoCard extends StatefulWidget {
 
   /// Starts playing once loaded, for cards opened by a play button.
   final bool autoPlay;
+
+  /// Text shown on the player. Defaults to the career introduction label.
+  final String? label;
+
+  /// Square 16:9 player like the course video, instead of a rounded card.
+  final bool fullWidth;
 
   @override
   State<JobIntroVideoCard> createState() => _JobIntroVideoCardState();
@@ -46,17 +54,23 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
   late final ValueNotifier<bool> _hasWatchedFullyNotifier;
   final ValueNotifier<VideoPlayerController?> _controllerNotifier =
       ValueNotifier<VideoPlayerController?>(null);
+  final ValueNotifier<String> _selectedQualityNotifier = ValueNotifier<String>(
+    'Auto',
+  );
   final ValueNotifier<String?> _recoveryMessageNotifier =
       ValueNotifier<String?>(null);
   late final HlsPlaybackRecoveryCoordinator _recoveryCoordinator;
   ChapterVideoAccessModel? _videoAccess;
 
   bool _isInitializing = false;
+  bool _isChangingQuality = false;
   String? _errorMessage;
   int _lastReportedPercent = 0;
   int _unreportedWatchMilliseconds = 0;
   DateTime? _lastPlaybackTickAt;
   bool _playbackIntent = false;
+
+  String get _label => widget.label ?? 'career_introduction'.tr;
 
   @override
   void initState() {
@@ -89,9 +103,11 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
     _disposePlayer();
     _recoveryCoordinator.reset();
     _videoAccess = null;
+    _selectedQualityNotifier.value = 'Auto';
     _recoveryMessageNotifier.value = null;
     _initializationFuture = null;
     _isInitializing = false;
+    _isChangingQuality = false;
     _errorMessage = null;
     _playbackIntent = false;
     _lastReportedPercent = widget.initialProgressPercent.clamp(0, 100).toInt();
@@ -112,6 +128,7 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
     _disposePlayer();
     _hasWatchedFullyNotifier.dispose();
     _controllerNotifier.dispose();
+    _selectedQualityNotifier.dispose();
     _recoveryMessageNotifier.dispose();
     super.dispose();
   }
@@ -161,7 +178,10 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
         throw StateError(_videoAccessMessage(access));
       }
 
-      controller = _createVideoController(access);
+      controller = _createVideoController(
+        streamUrl: access.streamUrl,
+        access: access,
+      );
 
       await controller.initialize();
       await _seekToSavedProgress(controller);
@@ -233,8 +253,11 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
     }
   }
 
-  VideoPlayerController _createVideoController(ChapterVideoAccessModel access) {
-    final Uri? uri = Uri.tryParse(access.streamUrl.trim());
+  VideoPlayerController _createVideoController({
+    required String streamUrl,
+    required ChapterVideoAccessModel access,
+  }) {
+    final Uri? uri = Uri.tryParse(streamUrl.trim());
     if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
       throw StateError('Invalid HLS stream URL.');
     }
@@ -363,6 +386,52 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
     }
   }
 
+  Future<void> _changeQuality(ChapterVideoQualityOption? quality) async {
+    if (_isChangingQuality ||
+        _videoAccess == null ||
+        _videoController?.value.isInitialized != true) {
+      return;
+    }
+
+    final String nextLabel = quality?.label ?? 'Auto';
+    if (nextLabel == _selectedQualityNotifier.value) {
+      return;
+    }
+
+    _isChangingQuality = true;
+    try {
+      final bool changed = await _recoveryCoordinator.runExclusive(() async {
+        ChapterVideoAccessModel? access = _videoAccess;
+        if (access?.isExpiredOrNearExpiry == true) {
+          access = await widget.loadVideoAccess(forceRefresh: true);
+        }
+        if (!mounted || access == null || !access.canPlay) {
+          return false;
+        }
+        return _replaceController(access: access, qualityLabel: nextLabel);
+      });
+      if (!changed && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to change video quality.')),
+        );
+      }
+    } finally {
+      _isChangingQuality = false;
+    }
+  }
+
+  ChapterVideoQualityOption? _qualityForLabel(
+    ChapterVideoAccessModel access,
+    String label,
+  ) {
+    for (final ChapterVideoQualityOption quality in access.qualities) {
+      if (quality.label == label) {
+        return quality;
+      }
+    }
+    return null;
+  }
+
   Future<bool> _recoverPlayback({
     required HlsPlaybackRecoveryReason reason,
     required bool refreshAccess,
@@ -380,16 +449,28 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
       return false;
     }
 
-    return _replaceController(access);
+    return _replaceController(
+      access: access,
+      qualityLabel: _selectedQualityNotifier.value,
+    );
   }
 
-  Future<bool> _replaceController(ChapterVideoAccessModel access) async {
+  Future<bool> _replaceController({
+    required ChapterVideoAccessModel access,
+    required String qualityLabel,
+  }) async {
     final VideoPlayerController? oldController = _videoController;
     if (oldController == null) {
       return false;
     }
 
     final ChapterVideoAccessModel? oldAccess = _videoAccess;
+    final String oldSelectedLabel = _selectedQualityNotifier.value;
+    // Falls back to Auto when the quality is no longer offered.
+    final ChapterVideoQualityOption? selectedQuality = _qualityForLabel(
+      access,
+      qualityLabel,
+    );
     final VideoPlayerValue oldValue = oldController.value;
     final Duration oldPosition = oldValue.position;
     final bool shouldResume = _playbackIntent;
@@ -397,7 +478,10 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
     VideoPlayerController? pendingController;
 
     try {
-      pendingController = _createVideoController(access);
+      pendingController = _createVideoController(
+        streamUrl: selectedQuality?.streamUrl ?? access.streamUrl,
+        access: access,
+      );
       await pendingController.initialize();
       final Duration newDuration = pendingController.value.duration;
       final Duration targetPosition =
@@ -439,6 +523,7 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
       _videoController = newController;
       _controllerNotifier.value = newController;
       _videoAccess = access;
+      _selectedQualityNotifier.value = selectedQuality?.label ?? 'Auto';
       _playbackWakelock.attach(newController);
       _recoveryCoordinator.updateAccess(
         expiresAt: access.expiresAt,
@@ -458,6 +543,7 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
       _videoController = oldController;
       _controllerNotifier.value = oldController;
       _videoAccess = oldAccess;
+      _selectedQualityNotifier.value = oldSelectedLabel;
       oldController.addListener(_onVideoTick);
       _playbackWakelock.attach(oldController);
       _recoveryCoordinator.updateAccess(
@@ -547,9 +633,14 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
           controller: controller,
           controllerListenable: _controllerNotifier,
           hasWatchedFullyListenable: _hasWatchedFullyNotifier,
-          progressLabel: 'career_introduction'.tr,
+          progressLabel: _label,
           fallbackPositionLabel: '0:00',
           fallbackDurationLabel: '0:00',
+          showSettings: true,
+          qualityOptions:
+              _videoAccess?.qualities ?? const <ChapterVideoQualityOption>[],
+          selectedQualityListenable: _selectedQualityNotifier,
+          onQualityChanged: _changeQuality,
           recoveryMessageListenable: _recoveryMessageNotifier,
           onRetry: _retryPlayback,
           onPlaybackIntentChanged: _handlePlaybackIntentChanged,
@@ -560,6 +651,49 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
 
   @override
   Widget build(BuildContext context) {
+    final Widget player = ValueListenableBuilder<VideoPlayerController?>(
+      valueListenable: _controllerNotifier,
+      builder:
+          (
+            BuildContext context,
+            VideoPlayerController? controller,
+            Widget? child,
+          ) {
+            if (controller == null || !controller.value.isInitialized) {
+              return _VideoPlaceholder(
+                isLoading: _isInitializing,
+                errorMessage: _errorMessage,
+                onPlayTap: _play,
+              );
+            }
+
+            return ChapterVideoPlayerSurface(
+              controller: controller,
+              hasWatchedFullyListenable: _hasWatchedFullyNotifier,
+              progressLabel: _label,
+              fallbackPositionLabel: '0:00',
+              fallbackDurationLabel: '0:00',
+              showSettings: true,
+              qualityOptions:
+                  _videoAccess?.qualities ??
+                  const <ChapterVideoQualityOption>[],
+              selectedQualityListenable: _selectedQualityNotifier,
+              onQualityChanged: _changeQuality,
+              recoveryMessageListenable: _recoveryMessageNotifier,
+              onRetry: _retryPlayback,
+              onPlaybackIntentChanged: _handlePlaybackIntentChanged,
+              onFullscreenTap: _openFullscreen,
+            );
+          },
+    );
+
+    if (widget.fullWidth) {
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: ColoredBox(color: Colors.black, child: player),
+      );
+    }
+
     return Container(
       height: kChapterVideoCardHeight.h,
       decoration: BoxDecoration(
@@ -575,35 +709,7 @@ class _JobIntroVideoCardState extends State<JobIntroVideoCard>
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(kCourseDetailCardRadius.r),
-        child: ValueListenableBuilder<VideoPlayerController?>(
-          valueListenable: _controllerNotifier,
-          builder:
-              (
-                BuildContext context,
-                VideoPlayerController? controller,
-                Widget? child,
-              ) {
-                if (controller == null || !controller.value.isInitialized) {
-                  return _VideoPlaceholder(
-                    isLoading: _isInitializing,
-                    errorMessage: _errorMessage,
-                    onPlayTap: _play,
-                  );
-                }
-
-                return ChapterVideoPlayerSurface(
-                  controller: controller,
-                  hasWatchedFullyListenable: _hasWatchedFullyNotifier,
-                  progressLabel: 'career_introduction'.tr,
-                  fallbackPositionLabel: '0:00',
-                  fallbackDurationLabel: '0:00',
-                  recoveryMessageListenable: _recoveryMessageNotifier,
-                  onRetry: _retryPlayback,
-                  onPlaybackIntentChanged: _handlePlaybackIntentChanged,
-                  onFullscreenTap: _openFullscreen,
-                );
-              },
-        ),
+        child: player,
       ),
     );
   }

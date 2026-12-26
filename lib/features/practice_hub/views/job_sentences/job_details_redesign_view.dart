@@ -397,17 +397,20 @@ class _IntroVideoPage extends GetView<JobSentencesController> {
         title: details?.title ?? '',
         children: <Widget>[
           if (details != null && video != null)
-            JobIntroVideoCard(
-              videoId: video.id,
-              loadVideoAccess: controller.loadCareerTrackVideoAccess,
-              initialProgressPercent: details.trackProgress.videoWatchPercent,
-              autoPlay: true,
-              onProgress: (int percent, int seconds) {
-                controller.recordVideoProgress(
-                  watchedPercent: percent,
-                  timeSpentSeconds: seconds,
-                );
-              },
+            JobFullWidth(
+              child: JobIntroVideoCard(
+                videoId: video.id,
+                loadVideoAccess: controller.loadCareerTrackVideoAccess,
+                initialProgressPercent: details.trackProgress.videoWatchPercent,
+                autoPlay: true,
+                fullWidth: true,
+                onProgress: (int percent, int seconds) {
+                  controller.recordVideoProgress(
+                    watchedPercent: percent,
+                    timeSpentSeconds: seconds,
+                  );
+                },
+              ),
             ),
         ],
       ),

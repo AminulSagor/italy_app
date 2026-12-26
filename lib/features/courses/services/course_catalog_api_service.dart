@@ -63,6 +63,7 @@ class CourseCatalogApiService {
     final String subtitle = _stringValue(json['subtitle']).isNotEmpty
         ? _stringValue(json['subtitle'])
         : _stringValue(json['description']);
+    final String thumbnailUrl = _stringValue(json['thumbnailUrl']);
     final dynamic userAccess = json['userAccess'];
     final dynamic rawPercent = json['progressPercent'];
     final double? percent = rawPercent == null
@@ -80,6 +81,7 @@ class CourseCatalogApiService {
       statusLabel: 'ACTIVE',
       state: CourseCardState.active,
       isEnrolled: userAccess is Map ? userAccess['isEnrolled'] == true : null,
+      thumbnailUrl: thumbnailUrl.isEmpty ? null : thumbnailUrl,
     );
   }
 
