@@ -83,6 +83,13 @@ class AppRoutes {
   static const String cefrQuestions = '/cefr-test/questions';
   static const String cefrResults = '/cefr-test/results';
   static const String cefrResultsDetail = '/cefr-test/results/details';
+  static const String cilsExam = '/cils-exam';
+  static const String cilsHistory = '/cils-exam/history';
+  static const String cilsPackages = '/cils-exam/packages';
+  static const String cilsCheckout = '/cils-exam/checkout';
+  static const String cilsCenter = '/cils-exam/center';
+  static const String cilsRunner = '/cils-exam/runner';
+  static const String cilsResults = '/cils-exam/results';
   static const String cvBuilder = '/cv-builder';
   static const String createCvChoice = '/create-cv-choice';
   static const String chooseCvTemplate = '/choose-cv-template';

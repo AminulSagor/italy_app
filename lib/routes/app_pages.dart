@@ -139,6 +139,13 @@ import '../features/cefr_test/views/cefr_question_view.dart';
 import '../features/cefr_test/views/cefr_results_view.dart';
 import '../features/cefr_test/views/cefr_speaking_view.dart';
 import '../features/cefr_test/views/cefr_test_intro_view.dart';
+import '../features/cils_exam/controllers/cils_exam_controller.dart';
+import '../features/cils_exam/views/cils_center_view.dart';
+import '../features/cils_exam/views/cils_history_view.dart';
+import '../features/cils_exam/views/cils_packages_view.dart';
+import '../features/cils_exam/views/cils_prep_view.dart';
+import '../features/cils_exam/views/cils_results_view.dart';
+import '../features/cils_exam/views/cils_runner_view.dart';
 import '../features/play_learn/controllers/play_learn_controller.dart';
 import '../features/play_learn/views/play_learn_map_view.dart';
 import '../features/play_learn/views/play_learn_milestone_view.dart';
@@ -1196,6 +1203,19 @@ class AppPages {
       name: AppRoutes.cefrResultsDetail,
       page: () => const CefrDetailedResultsView(),
     ),
+    GetPage(
+      name: AppRoutes.cilsExam,
+      page: () => const CilsPrepView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<CilsExamController>(CilsExamController.new, fenix: true);
+      }),
+    ),
+    GetPage(name: AppRoutes.cilsHistory, page: () => const CilsHistoryView()),
+    GetPage(name: AppRoutes.cilsPackages, page: () => const CilsPackagesView()),
+    GetPage(name: AppRoutes.cilsCheckout, page: () => const CilsCheckoutView()),
+    GetPage(name: AppRoutes.cilsCenter, page: () => const CilsCenterView()),
+    GetPage(name: AppRoutes.cilsRunner, page: () => const CilsRunnerView()),
+    GetPage(name: AppRoutes.cilsResults, page: () => const CilsResultsView()),
 
     GetPage(
       name: AppRoutes.dailyChallenges,
