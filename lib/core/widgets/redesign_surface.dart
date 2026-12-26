@@ -21,6 +21,7 @@ class RedesignSurface extends StatelessWidget {
     required this.edgeColor,
     this.color,
     this.gradient,
+    this.background,
     this.borderColor = Colors.white,
     this.borderWidth = 3,
     this.edgeHeight = 4,
@@ -36,6 +37,9 @@ class RedesignSurface extends StatelessWidget {
   final Color edgeColor;
   final Color? color;
   final Gradient? gradient;
+
+  /// Fills the card behind [child], above [color] and [gradient].
+  final Widget? background;
   final Color borderColor;
   final double borderWidth;
   final double edgeHeight;
@@ -77,14 +81,38 @@ class RedesignSurface extends StatelessWidget {
                 borderRadius: borderRadius,
                 border: Border.all(color: borderColor, width: borderWidth.w),
               ),
-              child: InkWell(
-                onTap: onTap,
-                child: Padding(padding: padding, child: child),
-              ),
+              child: background == null
+                  ? _buildTapArea()
+                  : Stack(
+                      fit: StackFit.passthrough,
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              (radius - borderWidth).w,
+                            ),
+                            child: background,
+                          ),
+                        ),
+                        // Ink is drawn on the nearest Material, so the tap
+                        // effect needs one above the background.
+                        Material(
+                          type: MaterialType.transparency,
+                          child: _buildTapArea(),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildTapArea() {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(padding: padding, child: child),
     );
   }
 }
