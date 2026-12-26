@@ -309,14 +309,17 @@ class _TileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        for (int index = 0; index < tiles.length; index++) ...<Widget>[
-          if (index > 0) SizedBox(width: 12.w),
-          Expanded(child: tiles[index]),
+    // Keeps the tiles equally tall when only one title needs two lines.
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int index = 0; index < tiles.length; index++) ...<Widget>[
+            if (index > 0) SizedBox(width: 12.w),
+            Expanded(child: tiles[index]),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
