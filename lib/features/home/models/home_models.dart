@@ -442,7 +442,7 @@ class HomeWebinarModel {
       id: _stringValue(json['id']),
       title: _stringValue(json['title']),
       hostName: _stringValue(json['hostTeacherName']),
-      timeLabel: date == null ? '' : _formatDateTime(date),
+      timeLabel: date == null ? '' : formatHomeDateTime(date),
     );
   }
 }
@@ -518,7 +518,7 @@ double _doubleValue(dynamic value) {
   return double.tryParse(value?.toString() ?? '') ?? 0;
 }
 
-String _formatDateTime(DateTime value) {
+String formatHomeDateTime(DateTime value) {
   final String languageCode =
       Get.locale?.languageCode.toLowerCase() ??
           'en';

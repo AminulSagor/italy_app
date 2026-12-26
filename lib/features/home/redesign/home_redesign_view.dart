@@ -11,6 +11,7 @@ import '../controllers/home_controller.dart';
 import '../models/home_models.dart';
 import 'home_courses_controller.dart';
 import 'home_redesign_content.dart';
+import 'home_webinar_controller.dart';
 
 /// Connects the redesigned Home screen to the existing app features.
 class HomeRedesignView extends GetView<HomeController> {
@@ -38,6 +39,8 @@ class HomeRedesignView extends GetView<HomeController> {
   Widget build(BuildContext context) {
     final HomeCoursesController coursesController =
         Get.find<HomeCoursesController>();
+    final HomeWebinarController webinarController =
+        Get.find<HomeWebinarController>();
 
     return ColoredBox(
       color: RedesignColors.background,
@@ -48,6 +51,7 @@ class HomeRedesignView extends GetView<HomeController> {
         return HomeRedesignContent(
           data: controller.dashboard.value,
           courses: coursesController.carouselCourses,
+          webinar: webinarController.webinar.value,
           now: DateTime.now(),
           isInitialLoading: controller.isInitialLoading,
           isRefreshing: controller.isRefreshing.value,
@@ -69,6 +73,7 @@ class HomeRedesignView extends GetView<HomeController> {
             onCils: () => _openComingSoon('CILS'),
             onDailyStreak: () => Get.toNamed<void>(AppRoutes.dailyStreak),
             onDailyChallenges: controller.openDailyChallenges,
+            onWebinar: controller.openWebinars,
             onWhatsApp: () => unawaited(controller.openWhatsAppSupport()),
             onWatchVideos: _openGuideVideo,
           ),

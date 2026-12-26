@@ -17,6 +17,7 @@ class AppRedesignTopBar extends StatelessWidget {
     required this.onMessageTap,
     required this.onProfileTap,
     this.avatarUrl,
+    this.gradient,
     super.key,
   });
 
@@ -30,106 +31,112 @@ class AppRedesignTopBar extends StatelessWidget {
   final VoidCallback onMessageTap;
   final VoidCallback onProfileTap;
 
+  /// Replaces the plain background on pages with their own header color.
+  final Gradient? gradient;
+
   @override
   Widget build(BuildContext context) {
     final String name = userName.isEmpty ? '—' : userName;
 
     return Material(
       color: RedesignColors.background,
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsets.only(left: 22.w, right: 14.w),
-          child: Row(
-            children: <Widget>[
-              _Avatar(
-                avatarUrl: avatarUrl,
-                streakLabel: streakLabel,
-                onTap: onProfileTap,
-              ),
-              SizedBox(width: 9.w),
-              Expanded(
-                // The bar has a fixed height, so large text shrinks to fit.
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 190.w),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          '$greeting,',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12.sp,
-                            height: 1.35,
-                            fontWeight: FontWeight.w400,
-                            color: RedesignColors.mutedText,
+      child: Ink(
+        decoration: BoxDecoration(gradient: gradient),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.only(left: 22.w, right: 14.w),
+            child: Row(
+              children: <Widget>[
+                _Avatar(
+                  avatarUrl: avatarUrl,
+                  streakLabel: streakLabel,
+                  onTap: onProfileTap,
+                ),
+                SizedBox(width: 9.w),
+                Expanded(
+                  // The bar has a fixed height, so large text shrinks to fit.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: 190.w),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            '$greeting,',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              height: 1.35,
+                              fontWeight: FontWeight.w400,
+                              color: RedesignColors.mutedText,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '${'home_greeting'.trParams(<String, String>{'name': name})}!',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 18.sp,
-                            height: 1.4,
-                            letterSpacing: -0.4,
-                            fontWeight: FontWeight.w700,
-                            color: const Color(0xFF3B7A12),
+                          Text(
+                            '${'home_greeting'.trParams(<String, String>{'name': name})}!',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 18.sp,
+                              height: 1.4,
+                              letterSpacing: -0.4,
+                              fontWeight: FontWeight.w700,
+                              color: const Color(0xFF3B7A12),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              _HeaderIcon(
-                icon: Icons.notifications_none_sharp,
-                label: 'notifications'.tr,
-                onTap: onNotificationTap,
-                badge: showNotificationDot
-                    ? Container(
-                        width: 9.w,
-                        height: 9.w,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFBA0C2F),
-                          shape: BoxShape.circle,
-                        ),
-                      )
-                    : null,
-              ),
-              SizedBox(width: 12.w),
-              _HeaderIcon(
-                icon: Icons.chat_bubble_outline_sharp,
-                label: 'messages'.tr,
-                onTap: onMessageTap,
-                badge: messageCount > 0
-                    ? Container(
-                        constraints: BoxConstraints(minWidth: 17.w),
-                        height: 17.w,
-                        padding: EdgeInsets.symmetric(horizontal: 4.w),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFB02500),
-                          borderRadius: BorderRadius.circular(100.w),
-                        ),
-                        child: Text(
-                          messageCount > 99 ? '99+' : '$messageCount',
-                          textScaler: TextScaler.noScaling,
-                          style: TextStyle(
-                            fontSize: 10.sp,
-                            height: 1,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
+                _HeaderIcon(
+                  icon: Icons.notifications_none_sharp,
+                  label: 'notifications'.tr,
+                  onTap: onNotificationTap,
+                  badge: showNotificationDot
+                      ? Container(
+                          width: 9.w,
+                          height: 9.w,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFBA0C2F),
+                            shape: BoxShape.circle,
                           ),
-                        ),
-                      )
-                    : null,
-              ),
-            ],
+                        )
+                      : null,
+                ),
+                SizedBox(width: 12.w),
+                _HeaderIcon(
+                  icon: Icons.chat_bubble_outline_sharp,
+                  label: 'messages'.tr,
+                  onTap: onMessageTap,
+                  badge: messageCount > 0
+                      ? Container(
+                          constraints: BoxConstraints(minWidth: 17.w),
+                          height: 17.w,
+                          padding: EdgeInsets.symmetric(horizontal: 4.w),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFB02500),
+                            borderRadius: BorderRadius.circular(100.w),
+                          ),
+                          child: Text(
+                            messageCount > 99 ? '99+' : '$messageCount',
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontSize: 10.sp,
+                              height: 1,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+              ],
+            ),
           ),
         ),
       ),

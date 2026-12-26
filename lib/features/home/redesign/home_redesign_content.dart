@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../../../core/widgets/redesign_surface.dart';
 import '../../courses/models/course_models.dart';
+import '../../webinar/models/webinar_models.dart';
 import '../models/home_models.dart';
 import '../widgets/home_dashboard_skeleton.dart';
 import 'home_streak_week.dart';
@@ -11,6 +12,7 @@ import 'widgets/home_course_carousel.dart';
 import 'widgets/home_skill_tiles.dart';
 import 'widgets/home_streak_card.dart';
 import 'widgets/home_support_cards.dart';
+import 'widgets/home_webinar_card.dart';
 
 class HomeRedesignActions {
   const HomeRedesignActions({
@@ -25,6 +27,7 @@ class HomeRedesignActions {
     required this.onCils,
     required this.onDailyStreak,
     required this.onDailyChallenges,
+    required this.onWebinar,
     required this.onWhatsApp,
     required this.onWatchVideos,
   });
@@ -40,6 +43,7 @@ class HomeRedesignActions {
   final VoidCallback onCils;
   final VoidCallback onDailyStreak;
   final VoidCallback onDailyChallenges;
+  final VoidCallback onWebinar;
   final VoidCallback onWhatsApp;
   final VoidCallback onWatchVideos;
 }
@@ -50,6 +54,7 @@ class HomeRedesignContent extends StatelessWidget {
     required this.courses,
     required this.actions,
     required this.now,
+    this.webinar,
     this.isInitialLoading = false,
     this.isRefreshing = false,
     this.banner,
@@ -60,6 +65,9 @@ class HomeRedesignContent extends StatelessWidget {
   final List<CourseCardModel> courses;
   final HomeRedesignActions actions;
   final DateTime now;
+
+  /// The card is hidden when there is no live or upcoming webinar.
+  final WebinarItemModel? webinar;
   final bool isInitialLoading;
   final bool isRefreshing;
   final Widget? banner;
@@ -197,6 +205,13 @@ class HomeRedesignContent extends StatelessWidget {
                     challenges: data.dailyChallenges,
                     onTap: actions.onDailyChallenges,
                   ),
+                  if (webinar != null) ...<Widget>[
+                    SizedBox(height: 20.w),
+                    HomeWebinarCard(
+                      webinar: webinar!,
+                      onTap: actions.onWebinar,
+                    ),
+                  ],
                   SizedBox(height: 20.w),
                   HomeHelpCard(
                     title: data.support.title,

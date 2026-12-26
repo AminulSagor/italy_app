@@ -12,8 +12,11 @@ import 'package:italir_pothe/features/home/controllers/home_controller.dart';
 import 'package:italir_pothe/features/home/models/home_models.dart';
 import 'package:italir_pothe/features/home/redesign/home_courses_controller.dart';
 import 'package:italir_pothe/features/home/redesign/home_redesign_content.dart';
+import 'package:italir_pothe/features/home/redesign/home_webinar_controller.dart';
 import 'package:italir_pothe/features/home/views/home_view.dart';
 import 'package:italir_pothe/features/home/widgets/home_info_cards.dart';
+import 'package:italir_pothe/features/webinar/models/webinar_models.dart';
+import 'package:italir_pothe/features/webinar/services/webinar_api_service.dart';
 
 import '../../load_app_fonts.dart';
 
@@ -64,6 +67,22 @@ class _EmptyCatalogService implements CourseCatalogApiService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _EmptyWebinarService implements WebinarApiService {
+  @override
+  Future<WebinarListResponseModel> getLiveWebinars({
+    int page = 1,
+    int limit = 10,
+  }) async => WebinarListResponseModel.fromJson(const <String, dynamic>{});
+  @override
+  Future<WebinarListResponseModel> getUpcomingWebinars({
+    int page = 1,
+    int limit = 10,
+  }) async => WebinarListResponseModel.fromJson(const <String, dynamic>{});
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _NoAdsService extends GetxService implements NativeAdsService {
   @override
   final Rxn<RewardedAdsConfiguration> configuration =
@@ -96,6 +115,12 @@ void main() {
     Get.put(
       HomeCoursesController(
         courseCatalogApiService: _EmptyCatalogService(),
+        homeController: home,
+      ),
+    );
+    Get.put(
+      HomeWebinarController(
+        webinarApiService: _EmptyWebinarService(),
         homeController: home,
       ),
     );

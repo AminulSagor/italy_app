@@ -16,6 +16,7 @@ import '../../features/cv_generation/controllers/cv_home_controller.dart';
 import '../../features/cv_generation/services/resume_studio_api_service.dart';
 import '../../features/home/controllers/home_controller.dart';
 import '../../features/home/redesign/home_courses_controller.dart';
+import '../../features/home/redesign/home_webinar_controller.dart';
 import '../../features/home/services/home_api_service.dart';
 import '../../features/drawer_features/settings/services/user_settings_service.dart';
 import '../../features/drawer_features/shop/controllers/google_play_purchase_controller.dart';
@@ -36,6 +37,7 @@ import '../../features/notifications/services/notifications_api_service.dart';
 
 import '../../features/leaderboard/services/leaderboard_service.dart';
 import '../../features/practice_hub/controllers/practice_hub_controller.dart';
+import '../../features/webinar/services/webinar_api_service.dart';
 import '../services/api_client.dart';
 import '../controllers/user_session_controller.dart';
 import '../services/current_user_summary_service.dart';
@@ -182,6 +184,13 @@ class InitialBindings extends Bindings {
         courseCatalogApiService: CourseCatalogApiService(
           apiClient: Get.find<ApiClient>(),
         ),
+        homeController: Get.find<HomeController>(),
+      ),
+      fenix: true,
+    );
+    Get.lazyPut<HomeWebinarController>(
+      () => HomeWebinarController(
+        webinarApiService: WebinarApiService(apiClient: Get.find<ApiClient>()),
         homeController: Get.find<HomeController>(),
       ),
       fenix: true,
