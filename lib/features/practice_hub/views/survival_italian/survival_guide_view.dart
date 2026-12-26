@@ -100,12 +100,14 @@ class SurvivalGuideView extends StatelessWidget {
       ],
       if (videoFileId != null) ...<Widget>[
         SizedBox(height: 14.w),
-        _GuideVideo(
+        JobFullWidth(
           key: ValueKey<String>(videoFileId),
-          videoId: videoFileId,
-          title: details.videoTitle,
-          subtitleBn: details.videoTitleBn,
-          controller: controller,
+          child: _GuideVideo(
+            videoId: videoFileId,
+            title: details.videoTitle,
+            subtitleBn: details.videoTitleBn,
+            controller: controller,
+          ),
         ),
       ],
       if (details.sentenceCount > 0) ...<Widget>[
@@ -139,7 +141,6 @@ class _GuideVideo extends StatefulWidget {
     required this.title,
     required this.subtitleBn,
     required this.controller,
-    super.key,
   });
 
   final String videoId;
@@ -162,55 +163,53 @@ class _GuideVideoState extends State<_GuideVideo> {
         loadVideoAccess: widget.controller.loadVideoAccess,
         initialProgressPercent: 0,
         autoPlay: true,
+        fullWidth: true,
+        label: widget.title ?? 'gen_survival_italian'.tr,
         onProgress: widget.controller.onVideoProgress,
       );
     }
 
-    return JobRedesignCard(
-      color: JobRedesignColors.darkGreen,
-      borderColor: JobRedesignColors.darkGreen,
+    return JobVideoCover(
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 28.w),
       onTap: () => setState(() => _isOpened = true),
-      child: Column(
-        children: <Widget>[
-          Container(
-            width: 56.w,
-            height: 56.w,
-            decoration: const BoxDecoration(
-              color: JobRedesignColors.lime,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.play_arrow_rounded,
-              size: 30.w,
-              color: JobRedesignColors.darkGreen,
+      children: <Widget>[
+        Container(
+          width: 56.w,
+          height: 56.w,
+          decoration: const BoxDecoration(
+            color: JobRedesignColors.lime,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.play_arrow_rounded,
+            size: 30.w,
+            color: JobRedesignColors.darkGreen,
+          ),
+        ),
+        if (widget.title != null) ...<Widget>[
+          SizedBox(height: 14.w),
+          Text(
+            widget.title!,
+            textAlign: TextAlign.center,
+            style: jobRedesignText(
+              18,
+              weight: FontWeight.w800,
+              color: Colors.white,
             ),
           ),
-          if (widget.title != null) ...<Widget>[
-            SizedBox(height: 14.w),
-            Text(
-              widget.title!,
-              textAlign: TextAlign.center,
-              style: jobRedesignText(
-                18,
-                weight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-          ],
-          if (widget.subtitleBn != null) ...<Widget>[
-            SizedBox(height: 4.w),
-            Text(
-              widget.subtitleBn!,
-              textAlign: TextAlign.center,
-              style: jobRedesignText(
-                13,
-                color: Colors.white.withValues(alpha: 0.88),
-              ),
-            ),
-          ],
         ],
-      ),
+        if (widget.subtitleBn != null) ...<Widget>[
+          SizedBox(height: 4.w),
+          Text(
+            widget.subtitleBn!,
+            textAlign: TextAlign.center,
+            style: jobRedesignText(
+              13,
+              color: Colors.white.withValues(alpha: 0.88),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

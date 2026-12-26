@@ -64,10 +64,12 @@ class JobInterviewView extends GetView<JobSentencesController> {
       ],
       if (video != null) ...<Widget>[
         SizedBox(height: 14.w),
-        _InterviewVideo(
+        JobFullWidth(
           key: ValueKey<String>(video.id),
-          videoId: video.id,
-          watchedPercent: details.trackProgress.videoWatchPercent,
+          child: _InterviewVideo(
+            videoId: video.id,
+            watchedPercent: details.trackProgress.videoWatchPercent,
+          ),
         ),
       ],
       if (hasSentences) ...<Widget>[
@@ -96,11 +98,7 @@ class JobInterviewView extends GetView<JobSentencesController> {
 
 /// Shows the designed cover until it is tapped, then the shared HLS player.
 class _InterviewVideo extends StatefulWidget {
-  const _InterviewVideo({
-    required this.videoId,
-    required this.watchedPercent,
-    super.key,
-  });
+  const _InterviewVideo({required this.videoId, required this.watchedPercent});
 
   final String videoId;
   final int watchedPercent;
@@ -123,6 +121,7 @@ class _InterviewVideoState extends State<_InterviewVideo> {
         loadVideoAccess: controller.loadCareerTrackVideoAccess,
         initialProgressPercent: widget.watchedPercent,
         autoPlay: true,
+        fullWidth: true,
         onProgress: (int percent, int seconds) {
           controller.recordVideoProgress(
             watchedPercent: percent,
@@ -132,91 +131,88 @@ class _InterviewVideoState extends State<_InterviewVideo> {
       );
     }
 
-    return JobRedesignCard(
-      color: JobRedesignColors.darkGreen,
-      borderColor: JobRedesignColors.darkGreen,
+    return JobVideoCover(
       padding: EdgeInsets.fromLTRB(12.w, 10.w, 12.w, 10.w),
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       onTap: () => setState(() => _isOpened = true),
-      child: Column(
-        children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.w),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(6.w),
-              ),
-              child: Text(
-                'VIDEO GUIDA',
-                style: jobRedesignText(
-                  10,
-                  weight: FontWeight.w700,
-                  color: const Color(0xFFCFEFBB),
-                ),
+      children: <Widget>[
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.w),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(6.w),
+            ),
+            child: Text(
+              'VIDEO GUIDA',
+              style: jobRedesignText(
+                10,
+                weight: FontWeight.w700,
+                color: const Color(0xFFCFEFBB),
               ),
             ),
           ),
-          SizedBox(height: 18.w),
-          Container(
-            width: 56.w,
-            height: 56.w,
-            decoration: const BoxDecoration(
-              color: JobRedesignColors.lime,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.play_arrow_rounded,
-              size: 30.w,
-              color: JobRedesignColors.darkGreen,
-            ),
+        ),
+        SizedBox(height: 18.w),
+        Container(
+          width: 56.w,
+          height: 56.w,
+          decoration: const BoxDecoration(
+            color: JobRedesignColors.lime,
+            shape: BoxShape.circle,
           ),
-          SizedBox(height: 14.w),
-          Text(
-            'Come prepararsi',
-            textAlign: TextAlign.center,
-            style: jobRedesignText(
-              18,
-              weight: FontWeight.w800,
-              color: Colors.white,
-            ),
+          child: Icon(
+            Icons.play_arrow_rounded,
+            size: 30.w,
+            color: JobRedesignColors.darkGreen,
           ),
-          SizedBox(height: 16.w),
-          Row(
-            children: <Widget>[
-              Container(
-                width: 6.w,
-                height: 6.w,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE3F7D6),
-                  shape: BoxShape.circle,
-                ),
+        ),
+        SizedBox(height: 14.w),
+        Text(
+          'Come prepararsi',
+          textAlign: TextAlign.center,
+          style: jobRedesignText(
+            18,
+            weight: FontWeight.w800,
+            color: Colors.white,
+          ),
+        ),
+        SizedBox(height: 16.w),
+        Row(
+          children: <Widget>[
+            Container(
+              width: 6.w,
+              height: 6.w,
+              decoration: const BoxDecoration(
+                color: Color(0xFFE3F7D6),
+                shape: BoxShape.circle,
               ),
-              Expanded(
-                child: Container(
-                  height: 2.w,
-                  color: Colors.white.withValues(alpha: 0.28),
-                ),
+            ),
+            Expanded(
+              child: Container(
+                height: 2.w,
+                color: Colors.white.withValues(alpha: 0.28),
               ),
-            ],
-          ),
-          SizedBox(height: 6.w),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              Text(
-                '0:00',
-                style: jobRedesignText(
-                  11,
-                  weight: FontWeight.w700,
-                  color: Colors.white,
-                ),
+            ),
+          ],
+        ),
+        SizedBox(height: 6.w),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Text(
+              '0:00',
+              style: jobRedesignText(
+                11,
+                weight: FontWeight.w700,
+                color: Colors.white,
               ),
-              Icon(Icons.fullscreen_rounded, size: 20.w, color: Colors.white),
-            ],
-          ),
-        ],
-      ),
+            ),
+            Icon(Icons.fullscreen_rounded, size: 20.w, color: Colors.white),
+          ],
+        ),
+      ],
     );
   }
 }
