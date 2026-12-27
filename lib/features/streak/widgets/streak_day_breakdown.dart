@@ -136,16 +136,18 @@ class StreakDayBreakdown extends StatelessWidget {
           if (isMissed) ...<Widget>[
             SizedBox(height: 12.w),
             _missedMessage(),
-            SizedBox(height: 8.w),
-            StreakPrimaryButton(
-              label: 'ds_activate'.tr,
-              onTap: onActivateFreeze,
-              trailing: StreakPill(
-                label: streakCount('ds_left', calendar.freezeCount),
-                color: StreakColors.pale,
-                textColor: StreakColors.dark,
+            if (calendar.restoreOffer != null) ...<Widget>[
+              SizedBox(height: 8.w),
+              StreakPrimaryButton(
+                label: 'ds_activate'.tr,
+                onTap: onActivateFreeze,
+                trailing: StreakPill(
+                  label: streakCount('ds_left', calendar.freezeCount),
+                  color: StreakColors.pale,
+                  textColor: StreakColors.dark,
+                ),
               ),
-            ),
+            ],
           ],
         ],
       ),

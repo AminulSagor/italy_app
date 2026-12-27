@@ -22,6 +22,7 @@ class StreakController extends GetxController {
     StreakCalendar.dateOnly(_clock()),
   );
   final RxBool isPickingMonth = false.obs;
+  bool _isRestoring = false;
 
   static DateTime _monthOf(DateTime date) => DateTime(date.year, date.month);
 
@@ -49,6 +50,7 @@ class StreakController extends GetxController {
               now: now,
               history: history,
               totalXp: today.totalXp,
+              restoreOffer: today.streakRestore,
               completedToday: <StreakHistoryItem>[
                 for (final DailyChallengeTaskModel task in today.tasks)
                   if (task.isCompleted)
@@ -61,13 +63,40 @@ class StreakController extends GetxController {
         final bool isFirstLoad = calendar.value == null;
         calendar.value = result.data;
         if (isFirstLoad) {
-          selectDay(result.data!.missedDay ?? result.data!.today);
+          final StreakCalendar loaded = result.data!;
+          selectDay(
+            loaded.isLost ? loaded.missedDay ?? loaded.today : loaded.today,
+          );
         }
       } else {
         errorMessage.value = result.error ?? '';
       }
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  /// Returns whether the lost streak came back.
+  Future<bool> restoreStreak(StreakRestoreOfferModel offer) async {
+    if (_isRestoring) return false;
+    _isRestoring = true;
+    try {
+      final ApiResult<bool> result = await ApiErrorHandler.call<bool>(() async {
+        await _apiService.restoreStreak(
+          freezeCount: offer.requiredFreezes,
+          today: _clock(),
+        );
+        return true;
+      });
+      if (isClosed) return result.isSuccess;
+      // Also after a refusal, because the cost may have changed.
+      await load();
+      if (result.isSuccess && calendar.value != null) {
+        selectDay(calendar.value!.today);
+      }
+      return result.isSuccess;
+    } finally {
+      _isRestoring = false;
     }
   }
 

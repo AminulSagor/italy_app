@@ -9,6 +9,7 @@ import 'package:italir_pothe/core/themes/app_font.dart';
 import 'package:italir_pothe/core/widgets/custom_button.dart';
 import '../shop_controller.dart';
 import '../widgets/shop_coupon_section.dart';
+import 'streak_restore_notice.dart';
 
 class StreakOrderSummaryView extends GetView<ShopController> {
   const StreakOrderSummaryView({super.key});
@@ -30,6 +31,7 @@ class StreakOrderSummaryView extends GetView<ShopController> {
           child: Column(
             children: <Widget>[
               const _SelectedPackCard(),
+              const StreakRestoreNotice(),
               if (Platform.isAndroid || (Platform.isIOS && controller.canUseCoupon)) ...<Widget>[
                 SizedBox(height: 18.h),
                 Obx(

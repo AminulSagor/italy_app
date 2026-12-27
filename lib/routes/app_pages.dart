@@ -847,8 +847,15 @@ class AppPages {
     GetPage(
       name: AppRoutes.streakFreeze,
       page: () => const StreakFreezeView(),
-      // Daily Streak can open this page without visiting the shop first.
-      binding: BindingsBuilder(_ensureShopDependencies),
+      // Daily Streak can open this page without visiting the shop first. It
+      // passes the number of freezes that restoring a lost streak needs.
+      binding: BindingsBuilder(() {
+        _ensureShopDependencies();
+        final dynamic restoreFreezes = Get.arguments;
+        Get.find<ShopController>().prepareStreakFreezeStore(
+          restoreFreezes: restoreFreezes is int ? restoreFreezes : 0,
+        );
+      }),
     ),
     GetPage(
       name: AppRoutes.streakFreezeOrderSummary,

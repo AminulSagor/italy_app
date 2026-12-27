@@ -5,10 +5,12 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
 import '../../../core/widgets/redesign_surface.dart';
+import '../../practice_hub/models/daily_challenge_models.dart';
 import '../streak_models.dart';
 import 'streak_style.dart';
 
-/// Returns true when the learner chooses to use a Streak Freeze.
+/// Returns true when the learner chooses to use or buy the Streak Freezes.
+/// Needs a calendar with a [StreakCalendar.restoreOffer] and a missed day.
 Future<bool?> showStreakRestoreDialog(StreakCalendar calendar) =>
     Get.dialog<bool>(
       StreakRestoreDialog(calendar: calendar),
@@ -19,6 +21,8 @@ class StreakRestoreDialog extends StatelessWidget {
   const StreakRestoreDialog({required this.calendar, super.key});
 
   final StreakCalendar calendar;
+
+  StreakRestoreOfferModel get _offer => calendar.restoreOffer!;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +54,11 @@ class StreakRestoreDialog extends StatelessWidget {
                 _missedDay(missedDay),
                 SizedBox(height: 18.w),
                 StreakPrimaryButton(
-                  label: 'ds_use_freeze'.tr,
+                  label: _offer.freezesToBuy > 0
+                      ? streakCount('ds_buy_freezes', _offer.freezesToBuy)
+                      : _offer.requiredFreezes > 0
+                      ? 'ds_use_freeze'.tr
+                      : 'ds_restore_title'.tr,
                   onTap: () => Get.back<bool>(result: true),
                 ),
                 SizedBox(height: 4.w),
@@ -114,10 +122,15 @@ class StreakRestoreDialog extends StatelessWidget {
   Widget _message() => Text.rich(
     TextSpan(
       children: <TextSpan>[
-        for (final (int index, String part) in streakCount(
-          'ds_restore_body',
-          calendar.previousStreakDays,
-        ).split('|').indexed)
+        for (final (int index, String part)
+            in 'ds_restore_body'
+                .trParams(<String, String>{
+                  'missed': '${_offer.missedDays}',
+                  'needed': '${_offer.requiredFreezes}',
+                  'days': '${_offer.restoredStreakDays}',
+                })
+                .split('|')
+                .indexed)
           TextSpan(
             text: part,
             style: switch (index) {
@@ -173,7 +186,9 @@ class StreakRestoreDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                streakDate('EEEE, MMM d', day),
+                _offer.missedDays == 1
+                    ? streakDate('EEEE, MMM d', day)
+                    : '${streakDate('MMM d', day)} – ${streakDate('MMM d', StreakCalendar.addDays(day, _offer.missedDays - 1))}',
                 style: TextStyle(
                   fontSize: 14.5.sp,
                   height: 1.35,
@@ -196,7 +211,9 @@ class StreakRestoreDialog extends StatelessWidget {
         ),
         SizedBox(width: 6.w),
         StreakPill(
-          label: 'ds_freeze'.tr,
+          label: _offer.requiredFreezes == 1
+              ? 'ds_freeze_one'.tr
+              : streakCount('ds_freezes', _offer.requiredFreezes),
           icon: Icons.ac_unit_rounded,
           color: const Color(0xFFFEF3C7),
           borderColor: const Color(0xFFFBBF24),

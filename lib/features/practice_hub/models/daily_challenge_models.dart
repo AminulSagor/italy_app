@@ -145,6 +145,49 @@ class DailyChallengeStreakModel {
   }
 }
 
+/// What restoring the last lost streak costs.
+class StreakRestoreOfferModel {
+  const StreakRestoreOfferModel({
+    required this.lostStreakDays,
+    required this.missedDays,
+    required this.requiredFreezes,
+    required this.availableFreezes,
+    required this.restoredStreakDays,
+  });
+
+  final int lostStreakDays;
+  final int missedDays;
+
+  /// Can be lower than [missedDays] when a monthly plan covered some days.
+  final int requiredFreezes;
+  final int availableFreezes;
+  final int restoredStreakDays;
+
+  int get freezesToBuy => requiredFreezes > availableFreezes
+      ? requiredFreezes - availableFreezes
+      : 0;
+
+  factory StreakRestoreOfferModel.fromJson(Map<String, dynamic> json) {
+    return StreakRestoreOfferModel(
+      lostStreakDays: _intValue(json['lostStreakDays']),
+      missedDays: _intValue(json['missedDays']),
+      requiredFreezes: _intValue(json['requiredFreezes']),
+      availableFreezes: _intValue(json['availableFreezes']),
+      restoredStreakDays: _intValue(json['restoredStreakDays']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'lostStreakDays': lostStreakDays,
+      'missedDays': missedDays,
+      'requiredFreezes': requiredFreezes,
+      'availableFreezes': availableFreezes,
+      'restoredStreakDays': restoredStreakDays,
+    };
+  }
+}
+
 class DailyChallengeXpBoostModel {
   const DailyChallengeXpBoostModel({
     required this.isActive,
@@ -304,6 +347,7 @@ class DailyChallengeDashboardModel {
     required this.xpBoost,
     required this.tasks,
     required this.chest,
+    this.streakRestore,
   });
 
   final String challengeDate;
@@ -313,6 +357,9 @@ class DailyChallengeDashboardModel {
   final DailyChallengeXpBoostModel xpBoost;
   final List<DailyChallengeTaskModel> tasks;
   final DailyChestStateModel chest;
+
+  /// Null when no lost streak can be restored.
+  final StreakRestoreOfferModel? streakRestore;
 
   int get completedTaskCount =>
       tasks.where((DailyChallengeTaskModel task) => task.isCompleted).length;
@@ -333,6 +380,9 @@ class DailyChallengeDashboardModel {
         json['tasks'],
       ).map(DailyChallengeTaskModel.fromJson).toList(growable: false),
       chest: DailyChestStateModel.fromJson(_jsonMap(json['chest'])),
+      streakRestore: json['streakRestore'] is Map
+          ? StreakRestoreOfferModel.fromJson(_jsonMap(json['streakRestore']))
+          : null,
     );
   }
 
@@ -347,6 +397,7 @@ class DailyChallengeDashboardModel {
           .map((DailyChallengeTaskModel task) => task.toJson())
           .toList(growable: false),
       'chest': chest.toJson(),
+      'streakRestore': streakRestore?.toJson(),
     };
   }
 
@@ -367,6 +418,7 @@ class DailyChallengeDashboardModel {
       xpBoost: xpBoost ?? this.xpBoost,
       tasks: tasks ?? this.tasks,
       chest: chest ?? this.chest,
+      streakRestore: streakRestore,
     );
   }
 }

@@ -9,7 +9,7 @@ const Map<String, String> streakEnTranslations = <String, String>{
   'ds_calendar': 'Streak Calendar',
   'ds_swipe': 'Swipe months',
   'ds_active_days': '@count active days',
-  'ds_one_missed': '1 missed',
+  'ds_missed_count': '@count missed',
   'ds_legend_streak': 'Streak',
   'ds_legend_today': 'Today',
   'ds_legend_missed': 'Missed',
@@ -36,8 +36,12 @@ const Map<String, String> streakEnTranslations = <String, String>{
   'ds_available': '@count Freezes available',
   // Bars mark the words shown in dark text, then in orange.
   'ds_restore_body':
-      'You missed your daily lesson and your streak reset to |0 Days|. Apply 1 Streak Freeze to cover the missed day and repair your |@count-day streak|.',
-  'ds_freeze': 'Freeze',
+      'Your streak reset to |0 Days|. Days missed: @missed. Streak Freezes needed: @needed. Cover the missed days to continue with a |@days-day streak|.',
+  'ds_buy_freezes': 'Get Streak Freezes: @count',
+  'ds_still_needed':
+      'Streak Freezes still needed to restore your streak: @count',
+  'ds_choose_quantity':
+      'In the Google Play window, set the quantity to @count.',
   'ds_use_freeze': 'Use Streak Freeze',
   'ds_not_now': 'Not Now',
   'ds_quiz': 'Quiz',
@@ -58,7 +62,7 @@ const Map<String, String> streakBnTranslations = <String, String>{
   'ds_calendar': 'স্ট্রিক ক্যালেন্ডার',
   'ds_swipe': 'মাস সোয়াইপ করুন',
   'ds_active_days': '@count সক্রিয় দিন',
-  'ds_one_missed': '১ দিন মিস',
+  'ds_missed_count': '@count দিন মিস',
   'ds_legend_streak': 'স্ট্রিক',
   'ds_legend_today': 'আজ',
   'ds_legend_missed': 'মিস',
@@ -85,8 +89,10 @@ const Map<String, String> streakBnTranslations = <String, String>{
   'ds_available': '@countটি ফ্রিজ আছে',
   // Bars mark the words shown in dark text, then in orange.
   'ds_restore_body':
-      'আপনি দৈনিক লেসন মিস করেছেন, তাই স্ট্রিক |০ দিনে| নেমে গেছে। মিস হওয়া দিনটি পূরণ করে |@count দিনের স্ট্রিক| ফেরাতে ১টি স্ট্রিক ফ্রিজ ব্যবহার করুন।',
-  'ds_freeze': 'ফ্রিজ',
+      'আপনার স্ট্রিক |০ দিনে| নেমে গেছে। বাদ গেছে @missed দিন, স্ট্রিক ফ্রিজ লাগবে @neededটি। বাদ যাওয়া দিনগুলো পূরণ করলে হবে |@days দিনের স্ট্রিক|।',
+  'ds_buy_freezes': '@countটি স্ট্রিক ফ্রিজ কিনুন',
+  'ds_still_needed': 'স্ট্রিক ফেরাতে আরও @countটি স্ট্রিক ফ্রিজ লাগবে।',
+  'ds_choose_quantity': 'Google Play-এর উইন্ডোতে সংখ্যা @count বেছে নিন।',
   'ds_use_freeze': 'স্ট্রিক ফ্রিজ ব্যবহার করুন',
   'ds_not_now': 'এখন নয়',
   'ds_quiz': 'কুইজ',
@@ -107,7 +113,7 @@ const Map<String, String> streakItTranslations = <String, String>{
   'ds_calendar': 'Calendario della serie',
   'ds_swipe': 'Scorri i mesi',
   'ds_active_days': '@count giorni attivi',
-  'ds_one_missed': '1 perso',
+  'ds_missed_count': 'Persi: @count',
   'ds_legend_streak': 'Serie',
   'ds_legend_today': 'Oggi',
   'ds_legend_missed': 'Perso',
@@ -134,8 +140,12 @@ const Map<String, String> streakItTranslations = <String, String>{
   'ds_available': '@count Freeze disponibili',
   // Bars mark the words shown in dark text, then in orange.
   'ds_restore_body':
-      'Hai saltato la lezione quotidiana e la serie è tornata a |0 giorni|. Usa 1 Streak Freeze per coprire il giorno perso e ripristinare la |serie di @count giorni|.',
-  'ds_freeze': 'Freeze',
+      'La tua serie è tornata a |0 giorni|. Giorni persi: @missed. Streak Freeze necessari: @needed. Copri i giorni persi per continuare con una |serie di @days giorni|.',
+  'ds_buy_freezes': 'Ottieni Streak Freeze: @count',
+  'ds_still_needed':
+      'Streak Freeze ancora necessari per ripristinare la serie: @count',
+  'ds_choose_quantity':
+      'Nella finestra di Google Play, imposta la quantità su @count.',
   'ds_use_freeze': 'Usa Streak Freeze',
   'ds_not_now': 'Non ora',
   'ds_quiz': 'Quiz',

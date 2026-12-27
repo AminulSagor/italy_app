@@ -134,6 +134,7 @@ class GooglePlayPurchaseController extends GetxController
     required RefillCurrency currency,
     String couponCode = '',
     String replacesProductId = '',
+    int quantity = 1,
   }) async {
     if (isProcessing.value) {
       return const GooglePlayPurchaseOutcome(
@@ -363,7 +364,10 @@ class GooglePlayPurchaseController extends GetxController
       _activeCompleter = completer;
       _billingFlowActive = true;
 
-      final bool launched = await _billingService.launchPurchase(pending);
+      final bool launched = await _billingService.launchPurchase(
+        pending,
+        quantity: quantity,
+      );
 
       if (!launched) {
         _billingFlowActive = false;

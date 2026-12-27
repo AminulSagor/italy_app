@@ -32,11 +32,7 @@ class StreakCalendarCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final DateTime? missed = calendar.missedDay;
-    final bool hasMissedDay =
-        missed != null &&
-        missed.year == month.year &&
-        missed.month == month.month;
+    final int missedDays = calendar.missedDaysIn(month);
 
     return GestureDetector(
       onHorizontalDragEnd: (DragEndDetails details) {
@@ -96,7 +92,8 @@ class StreakCalendarCard extends StatelessWidget {
                               'ds_active_days',
                               calendar.activeDaysIn(month),
                             ),
-                            if (hasMissedDay) 'ds_one_missed'.tr,
+                            if (missedDays > 0)
+                              streakCount('ds_missed_count', missedDays),
                           ].join(' · '),
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -165,7 +162,7 @@ class StreakCalendarCard extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[
           _legend('ds_legend_streak'.tr, _dot(StreakColors.main)),
-          if (calendar.isLost)
+          if (calendar.isLost || calendar.missedDay != null)
             _legend('ds_legend_missed'.tr, const _MissedBadge())
           else
             _legend(

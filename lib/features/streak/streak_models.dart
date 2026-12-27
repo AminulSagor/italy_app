@@ -51,6 +51,7 @@ class StreakCalendar {
     Map<DateTime, StreakHistoryDay>? history,
     this.totalXp = 0,
     this.completedToday = const <StreakHistoryItem>[],
+    this.restoreOffer,
   }) : _streak = streak,
        today = dateOnly(now),
        _history = history;
@@ -61,6 +62,9 @@ class StreakCalendar {
 
   /// Shown for today when the server cannot list past days.
   final List<StreakHistoryItem> completedToday;
+
+  /// Null when no lost streak can be restored.
+  final StreakRestoreOfferModel? restoreOffer;
 
   /// Null when the server does not offer past days yet.
   final Map<DateTime, StreakHistoryDay>? _history;
@@ -94,10 +98,15 @@ class StreakCalendar {
       ? null
       : addDays(_lastStreakDay, 1 - currentDays);
 
-  /// The day that ended the last streak. Unknown without past days.
+  /// The first day that was missed after the last streak.
   late final DateTime? missedDay = _findMissedDay();
 
   DateTime? _findMissedDay() {
+    final int missedDays = restoreOffer?.missedDays ?? 0;
+    if (missedDays > 0) {
+      // Days learned after the loss follow the missed days.
+      return addDays(_firstStreakDay ?? today, -missedDays);
+    }
     if (!isLost) return null;
     DateTime? lastActive;
     for (final MapEntry<DateTime, StreakHistoryDay> entry
@@ -112,10 +121,16 @@ class StreakCalendar {
     return next.isBefore(today) ? next : null;
   }
 
+  bool _isMissed(DateTime date) =>
+      missedDay != null &&
+      !date.isBefore(missedDay!) &&
+      date.isBefore(addDays(missedDay!, restoreOffer?.missedDays ?? 1));
+
   /// Length of the streak that ended on [missedDay].
   late final int previousStreakDays = _countPreviousStreak();
 
   int _countPreviousStreak() {
+    if (restoreOffer != null) return restoreOffer!.lostStreakDays;
     if (missedDay == null) return 0;
     int count = 0;
     while (dayFor(addDays(missedDay!, -1 - count))?.isActive ?? false) {
@@ -127,7 +142,7 @@ class StreakCalendar {
   StreakDayState stateOf(DateTime value) {
     final DateTime date = dateOnly(value);
     if (date.isAfter(today)) return StreakDayState.upcoming;
-    if (date == missedDay) return StreakDayState.missed;
+    if (_isMissed(date)) return StreakDayState.missed;
 
     final bool hasActivity = dayFor(date)?.isActive ?? false;
     if (streakDayNumber(date) != null) {
@@ -161,6 +176,14 @@ class StreakCalendar {
       if (state == StreakDayState.active || state == StreakDayState.today) {
         count++;
       }
+    }
+    return count;
+  }
+
+  int missedDaysIn(DateTime month) {
+    int count = 0;
+    for (int day = 1; day <= daysInMonth(month); day++) {
+      if (_isMissed(DateTime(month.year, month.month, day))) count++;
     }
     return count;
   }

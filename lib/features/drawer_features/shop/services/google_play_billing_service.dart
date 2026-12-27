@@ -214,13 +214,19 @@ class GooglePlayBillingService extends GetxService {
   /// The price the current storefront will actually present for this mapping.
   /// For App Store promotional offers this uses the StoreKit offer price,
   /// rather than a backend or hard-coded currency amount.
-  String? localizedPurchasePrice(StoreProviderProductModel? mapping) {
+  String? localizedPurchasePrice(
+    StoreProviderProductModel? mapping, {
+    int quantity = 1,
+  }) {
     if (mapping == null) return null;
     final ProductDetails? details =
         _productsBySelection[_selectionKey(mapping)];
     if (details == null) return null;
 
     if (!Platform.isIOS || !mapping.isSubscription || mapping.offerId.isEmpty) {
+      if (quantity > 1) {
+        return _formatStorePrice(details, details.rawPrice * quantity);
+      }
       return details.price;
     }
 
@@ -303,9 +309,11 @@ class GooglePlayBillingService extends GetxService {
     return _productsBySelection.containsKey(_selectionKey(mapping));
   }
 
+  /// [quantity] is only for iOS. Google Play lets the buyer choose it.
   Future<bool> launchPurchase(
-    PendingGooglePlayPurchaseModel pendingPurchase,
-  ) async {
+    PendingGooglePlayPurchaseModel pendingPurchase, {
+    int quantity = 1,
+  }) async {
     _lastLaunchWasDuplicateAppStoreTransaction = false;
     await initialize();
     if (!isAvailable.value) return false;
@@ -439,11 +447,12 @@ class GooglePlayBillingService extends GetxService {
           ),
         );
       } else {
-        purchaseParam = PurchaseParam(
+        purchaseParam = AppStorePurchaseParam(
           productDetails: details,
           // StoreKit sends this UUID back as appAccountToken. The backend
           // verifies it against the order before granting entitlements.
           applicationUserName: pendingPurchase.orderId,
+          quantity: quantity,
         );
       }
       final bool launched;

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -57,6 +58,9 @@ class ShopController extends GetxController {
   final RxString selectedAiPackageId = ''.obs;
   final RxString selectedStreakPackageId = ''.obs;
   final RxString selectedCvPackageId = ''.obs;
+
+  /// Freezes that restoring a lost streak needs. Zero in a normal shop visit.
+  final RxInt streakRestoreFreezes = 0.obs;
   final RxString selectedAdFreePackageId = ''.obs;
   final Rxn<StorePackageModel> activePackage = Rxn<StorePackageModel>();
   final Rx<RefillCurrency> selectedCurrency = RefillCurrency.eur.obs;
@@ -181,6 +185,40 @@ class ShopController extends GetxController {
   int get aiTextTokens => balances.value?.aiTextTokens ?? 0;
 
   int get streakFreezeBalance => balances.value?.streakFreezeCount ?? 0;
+
+  /// Both Google Play and the App Store allow at most 10 units per purchase.
+  static const int _maxPurchaseQuantity = 10;
+
+  int get streakFreezesStillNeeded =>
+      math.max(0, streakRestoreFreezes.value - streakFreezeBalance);
+
+  /// Units of [package] to buy for the streak that is being restored.
+  int streakPurchaseUnits(StorePackageModel? package) {
+    if (streakFreezesStillNeeded == 0 ||
+        package == null ||
+        package.type != StorePackageType.streakFreeze ||
+        package.isUnlimitedStreak ||
+        package.streakFreezeCount <= 0) {
+      return 1;
+    }
+    return math.min(
+      _maxPurchaseQuantity,
+      (streakFreezesStillNeeded / package.streakFreezeCount).ceil(),
+    );
+  }
+
+  /// On Android the buyer chooses the quantity in the Google Play window.
+  int get _purchaseQuantity => Platform.isIOS && !isCouponApplied.value
+      ? streakPurchaseUnits(activePackage.value)
+      : 1;
+
+  void prepareStreakFreezeStore({required int restoreFreezes}) {
+    streakRestoreFreezes.value = restoreFreezes;
+    if (restoreFreezes > 0) {
+      _selectDefaultStreakPackage();
+      unawaited(refreshBalances());
+    }
+  }
 
   bool get hasActiveMonthlyStreakProtection =>
       balances.value?.unlimitedProtectionActive ?? false;
@@ -468,7 +506,7 @@ class ShopController extends GetxController {
   double get payableAmount => pricing?.payableAmount ?? currentBasePrice;
   String get originalPriceText => formatPrice(currentBasePrice);
   String get payablePriceText =>
-      _checkoutStorePrice ?? formatPrice(payableAmount);
+      _checkoutStorePrice ?? formatPrice(payableAmount * _purchaseQuantity);
   String get savedAmountText =>
       'YOU SAVED ${_storeSavedAmountText ?? formatPrice(discountAmount)}';
   String get orderSummaryPrice => payablePriceText;
@@ -485,7 +523,10 @@ class ShopController extends GetxController {
   String get cvCreditPayablePriceText => payablePriceText;
   String get cvCreditSavedAmountText => savedAmountText;
   String? get _checkoutStorePrice =>
-      _billingService.localizedPurchasePrice(quote.value?.storeProduct);
+      _billingService.localizedPurchasePrice(
+        quote.value?.storeProduct,
+        quantity: _purchaseQuantity,
+      );
   String? get _storeSavedAmountText {
     if (!hasDiscount || _regularStorePriceText.isEmpty) return null;
     final String? discounted = _checkoutStorePrice;
@@ -499,7 +540,11 @@ class ShopController extends GetxController {
   StorePackageModel? get checkoutPackage =>
       activePackage.value ?? selectedAiPackage;
   String get selectedPlanTitle => checkoutPackage?.name ?? 'package'.tr;
-  String get selectedPlanSubtitle => checkoutPackage?.entitlementSummary ?? '';
+  String get selectedPlanSubtitle => _purchaseQuantity > 1
+      ? 'streak_freeze_pack_count'.trParams(<String, String>{
+          'count': '$selectedStreakFreezeCount',
+        })
+      : checkoutPackage?.entitlementSummary ?? '';
   String get checkoutBillingLabel => checkoutPackage?.isYearly == true
       ? '/ year'
       : checkoutPackage?.isMonthly == true
@@ -587,7 +632,7 @@ class ShopController extends GetxController {
   String get selectedStreakFreezePackTitle =>
       selectedStreakPackage?.name ?? 'Streak Freeze';
   int get selectedStreakFreezeCount =>
-      selectedStreakPackage?.streakFreezeCount ?? 0;
+      (selectedStreakPackage?.streakFreezeCount ?? 0) * _purchaseQuantity;
   StorePackageModel get selectedCvCreditOffer =>
       selectedCvPackage ?? _emptyPackage(StorePackageType.cvCredit);
   String get selectedCvCreditOfferSummary =>
@@ -906,6 +951,7 @@ class ShopController extends GetxController {
                     adFreeSubscriptionChange?.isUpgrade == true
                 ? adFreeSubscriptionChange!.currentProductId
                 : '',
+            quantity: _purchaseQuantity,
           );
       switch (outcome.status) {
         case GooglePlayPurchaseOutcomeStatus.completed:
@@ -1087,6 +1133,22 @@ class ShopController extends GetxController {
               !(package.isUnlimitedStreak && hasActiveMonthlyStreakProtection),
         )
         .toList(growable: false);
+
+    if (streakRestoreFreezes.value > 0) {
+      // The smallest pack can match the exact number of missed days.
+      final List<StorePackageModel> finitePackages =
+          purchasablePackages
+              .where((StorePackageModel package) => !package.isUnlimitedStreak)
+              .toList()
+            ..sort(
+              (StorePackageModel a, StorePackageModel b) =>
+                  a.streakFreezeCount.compareTo(b.streakFreezeCount),
+            );
+      if (finitePackages.isNotEmpty) {
+        selectedStreakPackageId.value = finitePackages.first.id;
+        return;
+      }
+    }
 
     selectedStreakPackageId.value = _preferred(purchasablePackages)?.id ?? '';
   }

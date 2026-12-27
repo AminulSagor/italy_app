@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 
-import '../../core/widgets/coming_soon_view.dart';
 import '../../core/widgets/navbar_and_appbar_wrapper/navbar_and_appbar_wrapper_controller.dart';
 import '../../core/widgets/redesign_surface.dart';
 import '../../routes/app_routes.dart';
 import '../home/controllers/home_controller.dart';
 import '../home/models/home_models.dart';
 import '../home/redesign/home_streak_week.dart';
+import '../practice_hub/models/daily_challenge_models.dart';
 import 'streak_controller.dart';
 import 'streak_models.dart';
 import 'widgets/streak_calendar_card.dart';
@@ -25,16 +25,27 @@ class StreakView extends GetView<StreakController> {
   const StreakView({super.key});
 
   Future<void> _activateFreeze(StreakCalendar calendar) async {
-    if (calendar.freezeCount == 0) {
-      await Get.toNamed<void>(AppRoutes.streakFreeze);
-      await controller.load();
+    final StreakController streak = controller;
+    final StreakRestoreOfferModel offer = calendar.restoreOffer!;
+    if (await showStreakRestoreDialog(calendar) != true) return;
+
+    if (offer.freezesToBuy == 0) {
+      if (await streak.restoreStreak(offer)) {
+        await Get.find<HomeController>().reloadAfterProgressChange();
+      }
       return;
     }
 
-    final bool? shouldRestore = await showStreakRestoreDialog(calendar);
-    if (shouldRestore == true) {
-      // The server cannot repair a lost streak yet.
-      await Get.to<void>(() => ComingSoonView(title: 'ds_restore_title'.tr));
+    await Get.toNamed<void>(
+      AppRoutes.streakFreeze,
+      arguments: offer.requiredFreezes,
+    );
+    // The learner can leave this page from the purchase screens.
+    if (streak.isClosed) return;
+    await streak.load();
+    final StreakCalendar? updated = streak.calendar.value;
+    if (!streak.isClosed && updated?.restoreOffer?.freezesToBuy == 0) {
+      await _activateFreeze(updated!);
     }
   }
 

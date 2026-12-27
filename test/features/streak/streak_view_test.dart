@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:italir_pothe/core/localization/app_translations.dart';
 import 'package:italir_pothe/core/themes/app_theme.dart';
-import 'package:italir_pothe/core/widgets/coming_soon_view.dart';
 import 'package:italir_pothe/features/home/controllers/home_controller.dart';
 import 'package:italir_pothe/features/home/models/home_models.dart';
 import 'package:italir_pothe/features/practice_hub/models/daily_challenge_models.dart';
@@ -22,14 +21,28 @@ class _FakeHome extends GetxController implements HomeController {
   @override
   final Rx<HomeDashboardModel> dashboard = HomeDashboardModel.initial.obs;
   @override
+  Future<void> reloadAfterProgressChange() async {}
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _FakeApi implements StreakApiService {
-  _FakeApi({required this.current, this.lastDate, this.history});
+/// 21 days were lost and [missed] days followed.
+StreakRestoreOfferModel _offer({int missed = 1, int available = 2}) =>
+    StreakRestoreOfferModel(
+      lostStreakDays: 21,
+      missedDays: missed,
+      requiredFreezes: missed,
+      availableFreezes: available,
+      restoredStreakDays: 21 + missed,
+    );
 
-  final int current;
-  final String? lastDate;
+class _FakeApi implements StreakApiService {
+  _FakeApi({required this.current, this.lastDate, this.history, this.offer});
+
+  int current;
+  String? lastDate;
+  StreakRestoreOfferModel? offer;
+  int? spentFreezes;
   final Map<DateTime, StreakHistoryDay>? history;
 
   @override
@@ -42,7 +55,19 @@ class _FakeApi implements StreakApiService {
           'streakFreezeCount': 2,
           'lastActivityDate': ?lastDate,
         },
+        'streakRestore': offer?.toJson(),
       });
+
+  @override
+  Future<void> restoreStreak({
+    required int freezeCount,
+    required DateTime today,
+  }) async {
+    spentFreezes = freezeCount;
+    current = offer!.restoredStreakDays;
+    lastDate = '2026-12-15';
+    offer = null;
+  }
 
   @override
   Future<Map<DateTime, StreakHistoryDay>?> fetchHistory({
@@ -73,6 +98,7 @@ StreakCalendar _calendar({
   required int current,
   String? lastDate,
   Map<DateTime, StreakHistoryDay>? history,
+  StreakRestoreOfferModel? offer,
 }) => StreakCalendar(
   streak: DailyChallengeStreakModel(
     currentDays: current,
@@ -82,6 +108,7 @@ StreakCalendar _calendar({
   ),
   now: _today,
   history: history,
+  restoreOffer: offer,
 );
 
 Future<StreakController> _open(
@@ -154,6 +181,25 @@ void main() {
     expect(calendar.previousStreakDays, 21);
   });
 
+  test('marks every missed day of a streak that can be restored', () {
+    final StreakCalendar lost = _calendar(current: 0, offer: _offer(missed: 5));
+    expect(lost.missedDay, DateTime(2026, 12, 11));
+    expect(lost.missedDaysIn(_today), 5);
+    expect(lost.stateOf(DateTime(2026, 12, 15)), StreakDayState.missed);
+    expect(lost.previousStreakDays, 21);
+    expect(lost.restoreOffer!.freezesToBuy, 3);
+
+    // Two days were learned after the loss.
+    final StreakCalendar running = _calendar(
+      current: 2,
+      lastDate: '2026-12-16',
+      offer: _offer(missed: 5),
+    );
+    expect(running.missedDay, DateTime(2026, 12, 10));
+    expect(running.stateOf(DateTime(2026, 12, 14)), StreakDayState.missed);
+    expect(running.stateOf(DateTime(2026, 12, 15)), StreakDayState.active);
+  });
+
   test('without past days it shows only the running streak', () {
     final StreakCalendar calendar = _calendar(
       current: 3,
@@ -210,10 +256,12 @@ void main() {
   testWidgets('a lost streak offers the freeze popup', (
     WidgetTester tester,
   ) async {
-    await _open(
-      tester,
-      _FakeApi(current: 0, history: _history(DateTime(2026, 12, 14))),
+    final _FakeApi api = _FakeApi(
+      current: 0,
+      history: _history(DateTime(2026, 12, 14)),
+      offer: _offer(),
     );
+    await _open(tester, api);
     expect(find.text('Streak Missed'), findsOneWidget);
     expect(find.text('Tuesday, Dec 15'), findsOneWidget);
 
@@ -228,8 +276,34 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Use Streak Freeze'));
     await tester.pumpAndSettle();
-    expect(find.byType(ComingSoonView), findsOneWidget);
+    expect(api.spentFreezes, 1);
+    expect(find.text('22 Days'), findsOneWidget);
+    expect(find.text('Streak Missed'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the popup asks for the freezes that are missing', (
+    WidgetTester tester,
+  ) async {
+    await _open(tester, _FakeApi(current: 0, offer: _offer(missed: 5)));
+    expect(find.text('Friday, Dec 11'), findsOneWidget);
+
+    await tester.tap(find.text('Activate Freeze'));
+    await tester.pumpAndSettle();
+    expect(find.text('Get Streak Freezes: 3'), findsOneWidget);
+    expect(find.text('5 Freezes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no freeze is offered when nothing can be restored', (
+    WidgetTester tester,
+  ) async {
+    await _open(
+      tester,
+      _FakeApi(current: 0, history: _history(DateTime(2026, 12, 14))),
+    );
+    expect(find.text('Streak Missed'), findsOneWidget);
+    expect(find.text('Activate Freeze'), findsNothing);
   });
 
   for (final (Locale locale, double width, double scale)
@@ -243,7 +317,7 @@ void main() {
     ) async {
       final StreakController controller = await _open(
         tester,
-        _FakeApi(current: 0, history: _history(DateTime(2026, 12, 14))),
+        _FakeApi(current: 0, offer: _offer(missed: 12, available: 0)),
         locale: locale,
         width: width,
         textScale: scale,

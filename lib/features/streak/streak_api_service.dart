@@ -20,6 +20,20 @@ class StreakApiService {
     );
   }
 
+  /// Spends [freezeCount] Streak Freezes to bring back the lost streak.
+  Future<void> restoreStreak({
+    required int freezeCount,
+    required DateTime today,
+  }) async {
+    await _apiClient.dio.post<dynamic>(
+      '/daily-challenges/streak/restore',
+      data: <String, dynamic>{
+        'freezeCount': freezeCount,
+        'challengeDate': formatLocalDate(today),
+      },
+    );
+  }
+
   /// Returns null when the server does not have this endpoint yet.
   Future<Map<DateTime, StreakHistoryDay>?> fetchHistory({
     required DateTime from,

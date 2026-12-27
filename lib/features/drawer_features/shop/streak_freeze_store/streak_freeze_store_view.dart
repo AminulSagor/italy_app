@@ -9,6 +9,7 @@ import '../../../../core/widgets/custom_button.dart';
 import '../models/shop_models.dart';
 import '../shop_controller.dart';
 import 'monthly_streak_protection_view.dart';
+import 'streak_restore_notice.dart';
 
 class StreakFreezeView extends GetView<ShopController> {
   const StreakFreezeView({super.key});
@@ -61,6 +62,7 @@ class StreakFreezeView extends GetView<ShopController> {
               ),
               SizedBox(height: 24.h),
               const _InventoryCard(),
+              const StreakRestoreNotice(),
               SizedBox(height: 26.h),
               Obx(() {
                 final List<StorePackageModel> finitePackages =
